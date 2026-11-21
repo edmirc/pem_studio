@@ -41,7 +41,7 @@
 <div class="cartao faixa-producao">
   <div class="fp-topo">
     <h3 class="titulo-cartao"><a href="{% url 'producao:painel' %}">Impressoras</a></h3>
-    <small class="muted">{{ na_fila }} na fila · {{ no_acabamento }} no acabamento</small>
+    <small class="muted">{{ na_fila }} placa{{ na_fila|pluralize }} na fila · {{ no_acabamento }} no acabamento</small>
   </div>
   <ul class="fp-maquinas">
     {% for x in maquinas %}

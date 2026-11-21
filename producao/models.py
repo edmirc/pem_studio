@@ -37,51 +37,61 @@ class EstoqueMinimo(models.Model):
 
 
 # ---------------------------------------------------------------------------
-# Impressões
+# Produção (o que vai virar peça pronta) e suas placas de impressão
 # ---------------------------------------------------------------------------
+class StatusProducao(models.TextChoices):
+    PRODUZINDO = 'PRODUZINDO', 'Imprimindo as placas'
+    MONTAGEM = 'MONTAGEM', 'Acabamento / montagem'
+    PRONTA = 'PRONTA', 'Pronta'
+    CANCELADA = 'CANCELADA', 'Cancelada'
+
+
 class StatusImpressao(models.TextChoices):
+    """Etapa de cada placa."""
     FILA = 'FILA', 'Na fila'
     IMPRIMINDO = 'IMPRIMINDO', 'Imprimindo'
-    IMPRESSO = 'IMPRESSO', 'Impresso'
-    PRONTA = 'PRONTA', 'Pronta'
+    IMPRESSO = 'IMPRESSO', 'Impressa'
     FALHOU = 'FALHOU', 'Falhou'
     CANCELADA = 'CANCELADA', 'Cancelada'
 
 
-EM_ANDAMENTO = [StatusImpressao.FILA, StatusImpressao.IMPRIMINDO, StatusImpressao.IMPRESSO]
+ATIVAS = [StatusImpressao.FILA, StatusImpressao.IMPRIMINDO, StatusImpressao.IMPRESSO, StatusImpressao.FALHOU]
 
 
-class Impressao(models.Model):
+def _tempo(horas):
+    if not horas:
+        return ''
+    minutos = int(round(float(horas) * 60))
+    h, m = divmod(minutos, 60)
+    return f'{h}h{m:02d}' if h else f'{m} min'
+
+
+class Producao(models.Model):
     produto = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True,
-                                related_name='impressoes', verbose_name='Produto')
+                                related_name='producoes', verbose_name='Produto')
     item_pedido = models.ForeignKey('encomendas.ItemPedido', on_delete=models.SET_NULL, null=True, blank=True,
-                                    related_name='impressoes', verbose_name='Item do pedido')
+                                    related_name='producoes', verbose_name='Item do pedido')
     descricao = models.CharField('Descrição', max_length=200, blank=True)
-    impressora = models.ForeignKey('encomendas.Impressora', on_delete=models.SET_NULL, null=True, blank=True,
-                                   related_name='impressoes', verbose_name='Impressora')
-    qnt = models.PositiveIntegerField('Peças nesta impressão', default=1)
+    qnt = models.PositiveIntegerField('Peças', default=1)
     qnt_boas = models.PositiveIntegerField('Peças boas', null=True, blank=True)
-    horas = models.DecimalField('Tempo estimado (h)', max_digits=7, decimal_places=2, default=Decimal('0'))
-    gramas = models.DecimalField('Filamento (g)', max_digits=9, decimal_places=1, null=True, blank=True)
+    status = models.CharField('Etapa', max_length=12, choices=StatusProducao.choices, default=StatusProducao.PRODUZINDO)
     calculo = models.JSONField('Cálculo', null=True, blank=True)
-    status = models.CharField('Etapa', max_length=12, choices=StatusImpressao.choices, default=StatusImpressao.FILA)
     observacao = models.CharField('Observação', max_length=300, blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
-    iniciado_em = models.DateTimeField('Começou em', null=True, blank=True)
-    impresso_em = models.DateTimeField('Terminou de imprimir em', null=True, blank=True)
+    montagem_em = models.DateTimeField('Placas impressas em', null=True, blank=True)
     concluido_em = models.DateTimeField('Concluída em', null=True, blank=True)
 
     class Meta:
-        verbose_name = 'Impressão'
-        verbose_name_plural = 'Impressões'
+        verbose_name = 'Produção'
+        verbose_name_plural = 'Produções'
         ordering = ('criado_em', 'id')
 
     def __str__(self):
-        return f'{self.numero} - {self.nome}'
+        return f'{self.numero} - {self.qnt}× {self.nome}'
 
     @property
     def numero(self):
-        return f'IMP-{self.pk:04d}' if self.pk else 'IMP-nova'
+        return f'PRD-{self.pk:04d}' if self.pk else 'PRD-nova'
 
     @property
     def nome(self):
@@ -96,20 +106,93 @@ class Impressao(models.Model):
         return self.item_pedido.pedido if self.item_pedido_id else None
 
     @property
-    def vai_para_estoque(self):
-        return bool(self.produto_id) and not self.produto_generico
-
-    @property
     def produto_generico(self):
         return bool(self.produto_id) and self.produto.category.category == 'Encomendas'
 
     @property
+    def vai_para_estoque(self):
+        return bool(self.produto_id) and not self.produto_generico
+
+    @property
+    def perdidas(self):
+        if self.status == StatusProducao.PRONTA and self.qnt_boas is not None:
+            return max(0, self.qnt - self.qnt_boas)
+        return 0
+
+    def placas_ativas(self):
+        return [p for p in self.placas.all() if p.status != StatusImpressao.CANCELADA]
+
+    @property
+    def horas_total(self):
+        return sum((p.horas or 0) for p in self.placas_ativas())
+
+    @property
     def tempo_texto(self):
-        if not self.horas:
-            return ''
-        minutos = int(round(float(self.horas) * 60))
-        h, m = divmod(minutos, 60)
-        return f'{h}h{m:02d}' if h else f'{m} min'
+        return _tempo(self.horas_total)
+
+    @property
+    def resumo_placas(self):
+        ativas = self.placas_ativas()
+        n = len(ativas)
+        feitas = sum(1 for p in ativas if p.status == StatusImpressao.IMPRESSO)
+        if n == 1:
+            return 'placa impressa' if feitas else '1 placa'
+        if not feitas:
+            return f'{n} placas, nenhuma impressa ainda'
+        return f'{feitas} de {n} placas impressas'
+
+
+class Impressao(models.Model):
+    """Uma placa (mesa) de impressão de uma produção."""
+    producao = models.ForeignKey(Producao, on_delete=models.CASCADE, related_name='placas', verbose_name='Produção')
+    nome_placa = models.CharField('Placa', max_length=80, blank=True, help_text='Ex.: Corpo, Tampa, Detalhes')
+    cor = models.CharField('Cor / filamento', max_length=80, blank=True)
+    ordem = models.PositiveIntegerField(default=0)
+    impressora = models.ForeignKey('encomendas.Impressora', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='impressoes', verbose_name='Impressora')
+    horas = models.DecimalField('Tempo estimado (h)', max_digits=7, decimal_places=2, default=Decimal('0'))
+    gramas = models.DecimalField('Filamento (g)', max_digits=9, decimal_places=1, null=True, blank=True)
+    status = models.CharField('Etapa', max_length=12, choices=StatusImpressao.choices, default=StatusImpressao.FILA)
+    observacao = models.CharField('Observação', max_length=300, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    iniciado_em = models.DateTimeField('Começou em', null=True, blank=True)
+    impresso_em = models.DateTimeField('Terminou de imprimir em', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Placa de impressão'
+        verbose_name_plural = 'Placas de impressão'
+        ordering = ('producao_id', 'ordem', 'id')
+
+    def __str__(self):
+        return f'{self.producao.numero} {self.rotulo}'
+
+    @property
+    def numero(self):
+        return f'IMP-{self.pk:04d}' if self.pk else 'IMP-nova'
+
+    @property
+    def rotulo(self):
+        """Ex.: 'Placa 2 de 3 · Tampa · preto'"""
+        ativas = self.producao.placas_ativas() if self.producao_id else []
+        partes = []
+        if len(ativas) > 1:
+            pos = next((i for i, p in enumerate(ativas, 1) if p.pk == self.pk), None)
+            partes.append(f'Placa {pos} de {len(ativas)}' if pos else 'Placa')
+        if self.nome_placa:
+            partes.append(self.nome_placa)
+        if self.cor:
+            partes.append(self.cor)
+        return ' · '.join(partes)
+
+    @property
+    def nome(self):
+        """Nome para mostrar na impressora: produto + placa."""
+        r = self.rotulo
+        return f'{self.producao.nome} ({r})' if r else self.producao.nome
+
+    @property
+    def tempo_texto(self):
+        return _tempo(self.horas)
 
     @property
     def previsao_fim(self):
@@ -133,12 +216,23 @@ class Impressao(models.Model):
         return bool(self.status == StatusImpressao.IMPRIMINDO and fim and timezone.now() > fim)
 
     @property
-    def perdidas(self):
-        if self.status == StatusImpressao.FALHOU:
-            return self.qnt
-        if self.status == StatusImpressao.PRONTA and self.qnt_boas is not None:
-            return max(0, self.qnt - self.qnt_boas)
-        return 0
+    def editavel(self):
+        return self.status in (StatusImpressao.FILA, StatusImpressao.FALHOU)
+
+
+class FalhaImpressao(models.Model):
+    """Registro de cada placa que deu errado (para saber o que se perde)."""
+    placa = models.ForeignKey(Impressao, on_delete=models.CASCADE, related_name='falhas')
+    data = models.DateTimeField(default=timezone.now)
+    impressora = models.ForeignKey('encomendas.Impressora', on_delete=models.SET_NULL, null=True, blank=True)
+    horas = models.DecimalField('Horas perdidas', max_digits=7, decimal_places=2, default=Decimal('0'))
+    gramas = models.DecimalField('Gramas perdidas', max_digits=9, decimal_places=1, null=True, blank=True)
+    motivo = models.CharField('Motivo', max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = 'Falha de impressão'
+        verbose_name_plural = 'Falhas de impressão'
+        ordering = ('-data',)
 
 
 # ---------------------------------------------------------------------------
@@ -159,7 +253,7 @@ class MovimentoEstoque(models.Model):
     data = models.DateField('Data', default=timezone.localdate)
     tipo = models.CharField('Tipo', max_length=14, choices=TipoMovimento.choices)
     qnt = models.IntegerField('Quantidade', help_text='Positivo entra, negativo sai.')
-    impressao = models.OneToOneField(Impressao, on_delete=models.CASCADE, null=True, blank=True, related_name='movimento')
+    producao = models.OneToOneField(Producao, on_delete=models.CASCADE, null=True, blank=True, related_name='movimento')
     # ForeignKey: a venda de um kit gera uma saída para cada peça
     venda_feira = models.ForeignKey('vendas.Feiras', on_delete=models.CASCADE, null=True, blank=True,
                                     related_name='movimentos_estoque')
@@ -179,7 +273,7 @@ class MovimentoEstoque(models.Model):
 
     @property
     def automatico(self):
-        return bool(self.impressao_id or self.venda_feira_id or self.venda_interna_id)
+        return bool(self.producao_id or self.venda_feira_id or self.venda_interna_id)
 
 
 # ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 {% block conteudo %}
 <div class="cabecalho">
   <div><p class="migalha">Produção</p><h1>Impressão</h1>
-    <p class="sub">{{ k.imprimindo }} imprimindo · {{ fila|length }} na fila · {{ acabamento|length }} no acabamento</p></div>
+    <p class="sub">{{ k.imprimindo }} placa{{ k.imprimindo|pluralize }} imprimindo · {{ fila|length }} na fila · {{ acabamento|length }} no acabamento</p></div>
   <div class="acoes">
     <a class="botao" href="{% url 'producao:estoque' %}">Estoque</a>
     <a class="botao primario" href="{% url 'producao:nova' %}">+ Nova impressão</a>
@@ -14,9 +14,10 @@
 <div class="kpis">
   <div class="cartao kpi"><span>Imprimindo agora</span><strong>{{ k.imprimindo }} de {{ impressoras|length }}</strong>
     <small class="muted">{% if livres %}{{ livres|length }} livre{{ livres|length|pluralize }}{% else %}todas ocupadas{% endif %}</small></div>
-  <div class="cartao kpi"><span>Peças prontas no mês</span><strong>{{ k.prontas }}</strong></div>
-  <div class="cartao kpi"><span>Peças perdidas no mês</span><strong class="{% if k.perdidas %}negativo{% endif %}">{{ k.perdidas }}</strong>
-    <small class="muted">{{ k.falhas }} impress{{ k.falhas|pluralize:"ão falhou,ões falharam" }}</small></div>
+  <div class="cartao kpi"><span>Peças prontas no mês</span><strong>{{ k.prontas }}</strong>
+    <small class="muted">{% if k.perdidas %}{{ k.perdidas }} perdida{{ k.perdidas|pluralize }} no acabamento{% else %}nenhuma perdida no acabamento{% endif %}</small></div>
+  <div class="cartao kpi"><span>Placas que falharam no mês</span><strong class="{% if k.falhas %}negativo{% endif %}">{{ k.falhas }}</strong>
+    <small class="muted">{{ k.gramas_perdidas|num:0 }} g de filamento perdido</small></div>
   <div class="cartao kpi"><span>Horas de máquina no mês</span><strong>{{ k.horas|num:1 }} h</strong></div>
 </div>
 
@@ -28,10 +29,11 @@
       <div><strong>{{ m.nome }}</strong>{% if m.modelo %}<small class="muted">{{ m.modelo }}</small>{% endif %}</div>
       {% if m.atual %}<span class="selo selo-imprimindo">Imprimindo</span>{% else %}<span class="selo selo-livre">Livre</span>{% endif %}
     </header>
-    {% if m.atual %}{% with i=m.atual %}
-      <p class="maq-peca">{% if i.produto.miniatura %}<img class="lp-foto" src="{{ i.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ i.qnt }}× {{ i.nome }}</b>
-        <small class="muted">{% if i.pedido %}para <a href="{% url 'encomendas:pedido' i.pedido.pk %}">{{ i.pedido.numero }} · {{ i.pedido.cliente }}</a>{% elif i.vai_para_estoque %}para o estoque{% endif %}</small>
-        {% if i.produto.arquivo %}{% arquivo3d i.produto i.impressora True %}{% endif %}</p>
+    {% if m.atual %}{% with i=m.atual pr=m.atual.producao %}
+      <p class="maq-peca">{% if pr.produto.miniatura %}<img class="lp-foto" src="{{ pr.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ pr.qnt }}× {{ pr.nome }}</b>
+        {% if i.rotulo %}<span class="maq-placa">{{ i.rotulo }}</span>{% endif %}
+        <small class="muted">{% if pr.pedido %}para <a href="{% url 'encomendas:pedido' pr.pedido.pk %}">{{ pr.pedido.numero }} · {{ pr.pedido.cliente }}</a>{% elif pr.vai_para_estoque %}para o estoque{% endif %}</small>
+        {% if pr.produto.arquivo %}{% arquivo3d pr.produto i.impressora True %}{% endif %}</p>
       {% if i.progresso is not None %}
         <div class="progresso" role="progressbar" aria-valuenow="{{ i.progresso }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ i.progresso }}%"></i></div>
         <p class="maq-tempo {% if i.atrasada %}negativo{% endif %}">{% if i.atrasada %}Já deveria ter terminado ({{ i.previsao_fim|time:"H:i" }}){% else %}Termina por volta das {{ i.previsao_fim|time:"H:i" }}{% if i.previsao_fim|date:"Ymd" != hoje_ymd %} de {{ i.previsao_fim|date:"d/m" }}{% endif %}{% endif %}</p>
@@ -39,19 +41,19 @@
         <p class="maq-tempo muted">Começou às {{ i.iniciado_em|time:"H:i" }}</p>
       {% endif %}
       <div class="maq-acoes">
-        <form method="post" action="{% url 'producao:acao' i.pk 'impresso' %}">{% csrf_token %}
+        <form method="post" action="{% url 'producao:placa_acao' i.pk 'impresso' %}">{% csrf_token %}
           <button class="botao primario" type="submit">Terminou de imprimir</button></form>
         {% include 'producao/parciais/falhou.html' %}
       </div>
-      <form method="post" action="{% url 'producao:acao' i.pk 'voltar' %}" class="maq-desfazer">{% csrf_token %}
+      <form method="post" action="{% url 'producao:placa_acao' i.pk 'voltar' %}" class="maq-desfazer">{% csrf_token %}
         <button class="link pequeno" type="submit">Voltar para a fila</button></form>
     {% endwith %}{% else %}
       {% if fila %}
         <form method="post" class="maq-proxima" onsubmit="this.action=this.querySelector('select').value">{% csrf_token %}
           <input type="hidden" name="impressora" value="{{ m.pk }}">
-          <select class="campo" aria-label="Escolher o que imprimir na {{ m.nome }}">
-            {% for f in fila %}{% if not f.impressora_id or f.impressora_id == m.pk %}<option value="{% url 'producao:acao' f.pk 'iniciar' %}">{{ f.qnt }}× {{ f.nome }}{% if f.tempo_texto %} · {{ f.tempo_texto }}{% endif %}</option>{% endif %}{% endfor %}
-            {% for f in fila %}{% if f.impressora_id and f.impressora_id != m.pk %}<option value="{% url 'producao:acao' f.pk 'iniciar' %}">{{ f.qnt }}× {{ f.nome }} (era da {{ f.impressora }})</option>{% endif %}{% endfor %}
+          <select class="campo" aria-label="Escolher a placa para imprimir na {{ m.nome }}">
+            {% for f in fila %}{% if not f.impressora_id or f.impressora_id == m.pk %}<option value="{% url 'producao:placa_acao' f.pk 'iniciar' %}">{{ f.producao.qnt }}× {{ f.nome }}{% if f.tempo_texto %} · {{ f.tempo_texto }}{% endif %}</option>{% endif %}{% endfor %}
+            {% for f in fila %}{% if f.impressora_id and f.impressora_id != m.pk %}<option value="{% url 'producao:placa_acao' f.pk 'iniciar' %}">{{ f.producao.qnt }}× {{ f.nome }} (era da {{ f.impressora }})</option>{% endif %}{% endfor %}
           </select>
           <button class="botao" type="submit">Começar aqui</button>
         </form>
@@ -65,8 +67,8 @@
   {% for i in soltas %}
   <article class="cartao maquina ocupada">
     <header class="maq-topo"><strong>{{ i.impressora|default:"Sem impressora" }}</strong><span class="selo selo-imprimindo">Imprimindo</span></header>
-    <p class="maq-peca"><b>{{ i.qnt }}× {{ i.nome }}</b></p>
-    <div class="maq-acoes"><form method="post" action="{% url 'producao:acao' i.pk 'impresso' %}">{% csrf_token %}<button class="botao primario" type="submit">Terminou de imprimir</button></form></div>
+    <p class="maq-peca"><b>{{ i.producao.qnt }}× {{ i.nome }}</b></p>
+    <div class="maq-acoes"><form method="post" action="{% url 'producao:placa_acao' i.pk 'impresso' %}">{% csrf_token %}<button class="botao primario" type="submit">Terminou de imprimir</button></form></div>
   </article>
   {% endfor %}
 </div>
@@ -74,38 +76,69 @@
 <div class="duas-colunas largura-2-1">
   <div>
     <section class="cartao">
-      <h3 class="titulo-cartao">Acabamento <small class="muted">impresso, falta terminar a peça</small></h3>
-      {% for i in acabamento %}
+      <h3 class="titulo-cartao">Acabamento e montagem <small class="muted">todas as placas impressas</small></h3>
+      {% for pr in acabamento %}
         <div class="linha-prod">
-          <div class="lp-info">{% if i.produto.miniatura %}<img class="lp-foto" src="{{ i.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ i.qnt }}× {{ i.nome }}</b>
-            <small class="muted">{{ i.impressora|default:"" }}{% if i.impresso_em %} · impresso {{ i.impresso_em|date:"d/m H:i" }}{% endif %}{% if i.pedido %} · <a href="{% url 'encomendas:pedido' i.pedido.pk %}">{{ i.pedido.numero }}</a>{% endif %}</small></div>
-          <form method="post" action="{% url 'producao:acao' i.pk 'pronta' %}" class="lp-pronta">{% csrf_token %}
-            <label>Boas <input class="campo" type="number" name="boas" min="0" max="{{ i.qnt }}" value="{{ i.qnt }}" inputmode="numeric"> de {{ i.qnt }}</label>
-            <button class="botao primario" type="submit">{% if i.vai_para_estoque %}Pronta, pôr no estoque{% else %}Peça pronta{% endif %}</button>
+          <div class="lp-info">{% if pr.produto.miniatura %}<img class="lp-foto" src="{{ pr.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ pr.qnt }}× {{ pr.nome }}</b>
+            <small class="muted">{{ pr.placas_ativas|length }} placa{{ pr.placas_ativas|length|pluralize }}{% if pr.montagem_em %} · impressas até {{ pr.montagem_em|date:"d/m H:i" }}{% endif %}{% if pr.pedido %} · <a href="{% url 'encomendas:pedido' pr.pedido.pk %}">{{ pr.pedido.numero }}</a>{% endif %}{% if pr.observacao %} · {{ pr.observacao }}{% endif %}</small></div>
+          <form method="post" action="{% url 'producao:acao' pr.pk 'pronta' %}" class="lp-pronta">{% csrf_token %}
+            <label>Boas <input class="campo" type="number" name="boas" min="0" max="{{ pr.qnt }}" value="{{ pr.qnt }}" inputmode="numeric"> de {{ pr.qnt }}</label>
+            <button class="botao primario" type="submit">{% if pr.vai_para_estoque %}Pronta, pôr no estoque{% else %}Peça pronta{% endif %}</button>
           </form>
           <div class="lp-mais">
-            {% include 'producao/parciais/falhou.html' %}
-            <form method="post" action="{% url 'producao:acao' i.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit">Desfazer</button></form>
+            <a class="link pequeno" href="{% url 'producao:alterar' pr.pk %}">Alterar</a>
+            {% with ativas=pr.placas_ativas %}{% if ativas|length == 1 %}
+              <form method="post" action="{% url 'producao:placa_acao' ativas.0.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit">Desfazer</button></form>
+            {% else %}
+              <span class="muted pequeno">Desfazer:</span>
+              {% for pl in ativas %}<form method="post" action="{% url 'producao:placa_acao' pl.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit" title="Volta esta placa para imprimindo">{% if pl.nome_placa %}{{ pl.nome_placa }}{% else %}placa {{ forloop.counter }}{% endif %}</button></form>{% endfor %}
+            {% endif %}{% endwith %}
           </div>
         </div>
       {% empty %}<p class="vazio">Nada esperando acabamento.</p>{% endfor %}
     </section>
 
     <section class="cartao">
-      <h3 class="titulo-cartao">Na fila <small class="muted">{{ fila|length }}</small></h3>
-      {% for i in fila %}
-        <div class="linha-prod">
-          <div class="lp-info">{% if i.produto.miniatura %}<img class="lp-foto" src="{{ i.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ i.qnt }}× {{ i.nome }}</b>
-            <small class="muted">{% if i.tempo_texto %}{{ i.tempo_texto }}{% endif %}{% if i.gramas %} · {{ i.gramas|num }} g{% endif %}{% if i.pedido %} · <a href="{% url 'encomendas:pedido' i.pedido.pk %}">{{ i.pedido.numero }} · entregar {{ i.pedido.prazo|date:"d/m" }}</a>{% elif i.vai_para_estoque %} · para o estoque{% endif %}{% if i.observacao %} · {{ i.observacao }}{% endif %}</small>
-            {% if i.produto.arquivo %}{% arquivo3d i.produto i.impressora True %}{% endif %}</div>
-          <form method="post" action="{% url 'producao:acao' i.pk 'iniciar' %}" class="lp-pronta">{% csrf_token %}
-            <select class="campo" name="impressora" required aria-label="Impressora">
-              {% for m in impressoras %}<option value="{{ m.pk }}" {% if m.pk == i.impressora_id %}selected{% endif %}>{{ m.nome }}{% if m.atual %} (ocupada){% endif %}</option>{% endfor %}
-            </select>
-            <button class="botao" type="submit">Começar</button>
-          </form>
-          <form method="post" action="{% url 'producao:acao' i.pk 'cancelar' %}" class="lp-mais" onsubmit="return confirm('Tirar {{ i.nome|escapejs }} da fila?')">{% csrf_token %}
-            <button class="link pequeno" type="submit">Tirar da fila</button></form>
+      <h3 class="titulo-cartao">Produções na fila <small class="muted">{{ produzindo|length }}</small></h3>
+      {% for pr in produzindo %}
+        <div class="producao">
+          <div class="pr-topo">
+            <div class="lp-info">{% if pr.produto.miniatura %}<img class="lp-foto" src="{{ pr.produto.url_mini }}" alt="" loading="lazy">{% endif %}<b>{{ pr.qnt }}× {{ pr.nome }}</b>
+              <small class="muted">{{ pr.resumo_placas }}{% if pr.tempo_texto %} · {{ pr.tempo_texto }} de máquina{% endif %}{% if pr.pedido %} · <a href="{% url 'encomendas:pedido' pr.pedido.pk %}">{{ pr.pedido.numero }} · entregar {{ pr.pedido.prazo|date:"d/m" }}</a>{% elif pr.vai_para_estoque %} · para o estoque{% endif %}{% if pr.observacao %} · {{ pr.observacao }}{% endif %}</small>
+</div>
+            <div class="pr-acoes">
+              <a class="botao pequeno" href="{% url 'producao:alterar' pr.pk %}">Alterar</a>
+              <form method="post" action="{% url 'producao:acao' pr.pk 'cancelar' %}" onsubmit="return confirm('Cancelar a produção de {{ pr.nome|escapejs }}?')">{% csrf_token %}
+                <button class="link pequeno perigo" type="submit">Cancelar</button></form>
+            </div>
+          </div>
+          <ol class="placas">
+            {% for pl in pr.placas.all %}{% if pl.status != 'CANCELADA' %}
+            <li class="placa placa-{{ pl.status|lower }}">
+              <div class="pl-info"><b>{% if pl.nome_placa %}{{ pl.nome_placa }}{% else %}Placa {{ forloop.counter }}{% endif %}</b>{% if pl.cor %} <span class="pl-cor">{{ pl.cor }}</span>{% endif %}
+                <small class="muted">{% if pl.tempo_texto %}{{ pl.tempo_texto }}{% endif %}{% if pl.gramas %} · {{ pl.gramas|num }} g{% endif %}</small>
+                {% if pl.status == 'FILA' and pr.produto.arquivo %}{% arquivo3d pr.produto pl.impressora True %}{% endif %}</div>
+              {% if pl.status == 'FILA' %}
+                <form method="post" action="{% url 'producao:placa_acao' pl.pk 'iniciar' %}" class="lp-pronta">{% csrf_token %}
+                  <select class="campo" name="impressora" required aria-label="Impressora">
+                    {% if not pl.impressora_id %}<option value="">Impressora…</option>{% endif %}
+                    {% for m in impressoras %}<option value="{{ m.pk }}" {% if m.pk == pl.impressora_id %}selected{% endif %}>{{ m.nome }}{% if m.atual %} (ocupada){% endif %}</option>{% endfor %}
+                  </select>
+                  <button class="botao" type="submit">Começar</button>
+                </form>
+              {% elif pl.status == 'IMPRIMINDO' %}
+                <span class="selo selo-imprimindo">Imprimindo na {{ pl.impressora }}</span>
+              {% elif pl.status == 'IMPRESSO' %}
+                <span class="pl-ok">Impressa{% if pl.impressora %} na {{ pl.impressora }}{% endif %}
+                  <form method="post" action="{% url 'producao:placa_acao' pl.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit">desfazer</button></form></span>
+              {% elif pl.status == 'FALHOU' %}
+                <span class="pl-falhou"><span class="selo selo-falhou">Falhou, parada</span>
+                  <form method="post" action="{% url 'producao:placa_acao' pl.pk 'voltar' %}">{% csrf_token %}<button class="botao pequeno" type="submit">Pôr na fila de novo</button></form>
+                  <form method="post" action="{% url 'producao:placa_acao' pl.pk 'cancelar' %}">{% csrf_token %}<button class="link pequeno perigo" type="submit">Tirar a placa</button></form></span>
+              {% endif %}
+            </li>
+            {% endif %}{% endfor %}
+          </ol>
         </div>
       {% empty %}<p class="vazio">Fila vazia. <a href="{% url 'producao:nova' %}">+ Nova impressão</a></p>{% endfor %}
     </section>
@@ -126,12 +159,13 @@
     <section class="cartao">
       <h3 class="titulo-cartao">Últimas concluídas</h3>
       <ul class="lista-simples lista-concl">
-        {% for i in recentes %}
-          <li><span>{{ i.nome }} <span class="selo selo-{{ i.status|lower }}">{{ i.get_status_display }}</span></span>
-            <small>{% if i.status == 'PRONTA' %}{{ i.qnt_boas }} de {{ i.qnt }} boa{{ i.qnt_boas|pluralize }}{% elif i.status == 'FALHOU' %}{{ i.qnt }} perdida{{ i.qnt|pluralize }}{% endif %}{% if i.impressora %} · {{ i.impressora }}{% endif %} · {{ i.concluido_em|date:"d/m H:i" }}</small>
+        {% for pr in recentes %}
+          <li><span>{{ pr.qnt }}× {{ pr.nome }} <span class="selo selo-{{ pr.status|lower }}">{{ pr.get_status_display }}</span></span>
+            <small>{% if pr.status != 'PRONTA' %}não impressa{% endif %}{% if pr.status == 'PRONTA' %}{{ pr.qnt_boas }} de {{ pr.qnt }} boa{{ pr.qnt_boas|pluralize }} · {{ pr.placas_ativas|length }} placa{{ pr.placas_ativas|length|pluralize }}{% endif %}{% if pr.concluido_em %} · {{ pr.concluido_em|date:"d/m H:i" }}{% endif %}</small>
             <span class="acoes-linha">
-              <form method="post" action="{% url 'producao:acao' i.pk 'repetir' %}">{% csrf_token %}<button class="link pequeno" type="submit">Imprimir de novo</button></form>
-              <form method="post" action="{% url 'producao:acao' i.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit">Desfazer</button></form>
+              <form method="post" action="{% url 'producao:acao' pr.pk 'repetir' %}">{% csrf_token %}<button class="link pequeno" type="submit">Imprimir igual</button></form>
+              <a class="link pequeno" href="{% url 'producao:nova' %}?de={{ pr.pk }}">Copiar e ajustar</a>
+              <form method="post" action="{% url 'producao:acao' pr.pk 'voltar' %}">{% csrf_token %}<button class="link pequeno" type="submit">Desfazer</button></form>
             </span></li>
         {% empty %}<li class="vazio">Nenhuma ainda.</li>{% endfor %}
       </ul>

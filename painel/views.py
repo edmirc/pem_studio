@@ -64,17 +64,18 @@ def inicio(request):
         'atrasado': atrasadas.aggregate(t=Sum('valor'))['t'] or 0, 'atrasado_n': atrasadas.count(),
         'semana': semana.aggregate(t=Sum('valor'))['t'] or 0, 'semana_n': semana.count(),
     }
-    from producao.models import Impressao, StatusImpressao
+    from producao.models import Impressao, Producao, StatusImpressao, StatusProducao
     from producao.servicos import precisa_imprimir
     from encomendas.models import Impressora
     imprimindo = {i.impressora_id: i for i in Impressao.objects.filter(status=StatusImpressao.IMPRIMINDO)
-                  .select_related('produto', 'item_pedido')}
+                  .select_related('producao__produto', 'producao__item_pedido')}
     maquinas = [{'m': m, 'i': imprimindo.get(m.pk)} for m in Impressora.objects.filter(ativa=True)]
     return render(request, 'painel/inicio.html', {
         'menu': 'inicio',
         'maquinas': maquinas,
-        'na_fila': Impressao.objects.filter(status=StatusImpressao.FILA).count(),
-        'no_acabamento': Impressao.objects.filter(status=StatusImpressao.IMPRESSO).count(),
+        'na_fila': Impressao.objects.filter(status=StatusImpressao.FILA,
+                                            producao__status=StatusProducao.PRODUZINDO).count(),
+        'no_acabamento': Producao.objects.filter(status=StatusProducao.MONTAGEM).count(),
         'precisa': precisa_imprimir(limite=5),
         'fin': fin,
         'mei': _mei(ano, sum(m['receita'] for m in meses)),

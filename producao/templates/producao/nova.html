@@ -4,7 +4,7 @@
 {% block conteudo %}
 <div class="cabecalho">
   <div><p class="migalha"><a href="{% url 'producao:painel' %}">Impressão</a></p><h1>Nova impressão</h1>
-    <p class="sub">Escolha a peça, confira o preço e mande para a impressora.</p></div>
+    <p class="sub">Escolha a peça, monte as placas, confira o preço e mande para a fila.</p></div>
 </div>
 
 <form method="post" id="form-nova" class="nova-impressao">{% csrf_token %}
@@ -50,21 +50,32 @@
   </section>
 
   <section class="cartao">
-    <h3 class="titulo-cartao">Impressão e preço <small class="muted">use os números do fatiador</small></h3>
+    <h3 class="titulo-cartao">Placas <small class="muted">cada placa vai para uma impressora; juntas formam as peças</small></h3>
+    <div class="grade-campos">
+      <div class="grupo-campo"><label for="f-qnt">Quantas peças prontas saem</label>
+        <input class="campo" type="number" name="qnt" id="f-qnt" min="1" value="{{ inicial.qnt|default:1 }}" inputmode="numeric" required></div>
+    </div>
+    <div class="historico-escolha" id="historico" hidden>
+      <label for="f-hist">Copiar de uma impressão anterior</label>
+      <select class="campo" id="f-hist"></select>
+    </div>
+    <p class="origem-placas" id="origem">{{ inicial.origem }}</p>
+    <div id="placas"></div>
+  </section>
+
+  <section class="cartao">
+    <h3 class="titulo-cartao">Preço <small class="muted">tempo, gramas e peças vêm das placas</small></h3>
     {% include 'encomendas/parciais/calculadora.html' %}
   </section>
 
   <section class="cartao enviar-fila">
     <h3 class="titulo-cartao">Mandar para a fila</h3>
     <div class="grade-campos">
-      <div class="grupo-campo"><label for="f-mesas">Quantas vezes imprimir esta mesa</label>
-        <input class="campo" type="number" name="mesas" id="f-mesas" min="1" max="20" value="{{ inicial.mesas|default:1 }}" inputmode="numeric"></div>
-      <div class="grupo-campo largo"><label for="f-obs">Observação <small class="muted">(cor, filamento, ajuste…)</small></label>
+      <div class="grupo-campo largo"><label for="f-obs">Observação <small class="muted">(ajuste, montagem…)</small></label>
         <input class="campo" name="observacao" id="f-obs" maxlength="300" value="{{ post.observacao|default:'' }}"></div>
     </div>
     <label class="caixa-marcar"><input type="checkbox" name="comecar" value="1" id="f-comecar" {% if not post or post.comecar %}checked{% endif %}>
-      <span>Já começar a imprimir na <b id="nome-impressora">impressora escolhida</b></span></label>
-    <p class="aviso-ocupada" id="aviso-ocupada" hidden></p>
+      <span>Já começar as placas nas impressoras que estiverem livres</span></label>
     <label class="caixa-marcar" id="linha-preco"><input type="checkbox" name="salvar_preco" value="1" id="f-preco">
       <span>Salvar este preço na precificação do produto</span></label>
     <p class="resumo-envio" id="resumo-envio"></p>
@@ -77,11 +88,14 @@
 {{ dados|json_script:"dados-calc" }}
 {{ info|json_script:"info-produtos" }}
 {{ info_itens|json_script:"info-itens" }}
-{{ ocupadas|json_script:"ocupadas" }}
-{{ fatiador_por_impressora|json_script:"fatiador-impressora" }}
+{{ sugestoes_itens|json_script:"sugestoes-itens" }}
+{{ historico|json_script:"historico-produtos" }}
+{{ impressoras|json_script:"impressoras" }}
+{{ inicial.placas|json_script:"placas-inicial" }}
 {{ inicial.calculo|json_script:"calc-inicial" }}
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'painel/js/calculadora.js' %}"></script>
+<script src="{% static 'painel/js/placas.js' %}"></script>
 <script src="{% static 'painel/js/nova-impressao.js' %}"></script>
 {% endblock %}

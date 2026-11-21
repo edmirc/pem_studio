@@ -1,0 +1,54 @@
+{% extends 'painel/base.html' %}
+{% load static painel_tags %}
+{% block titulo %}Alterar · {{ prod.nome }}{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><p class="migalha"><a href="{% url 'producao:painel' %}">Impressão</a> · {{ prod.numero }}</p>
+    <h1>{{ prod.produto|com_foto:prod.nome }}</h1>
+    <p class="sub">{{ prod.get_status_display }}{% if prod.pedido %} · <a href="{% url 'encomendas:pedido' prod.pedido.pk %}">{{ prod.pedido.numero }} · {{ prod.pedido.cliente }}</a>{% elif prod.vai_para_estoque %} · para o estoque{% endif %}</p></div>
+</div>
+
+{% if not pode %}
+<div class="cartao"><p>Esta produção já terminou e não pode mais ser alterada.</p>
+  <a class="botao" href="{% url 'producao:painel' %}">Voltar</a></div>
+{% else %}
+<form method="post" class="cartao" id="form-alterar">{% csrf_token %}
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  <div class="grade-campos">
+    <div class="grupo-campo"><label for="f-qnt">Quantas peças prontas saem</label>
+      <input class="campo" type="number" name="qnt" id="f-qnt" min="1" value="{{ prod.qnt }}" inputmode="numeric" required></div>
+    <div class="grupo-campo largo"><label for="f-obs">Observação</label>
+      <input class="campo" name="observacao" id="f-obs" maxlength="300" value="{{ prod.observacao }}"></div>
+  </div>
+
+  <h3 class="titulo-cartao">Placas</h3>
+  {% if travadas %}
+    <ul class="travadas">
+      {% for pl in travadas %}<li><b>{% if pl.nome_placa %}{{ pl.nome_placa }}{% else %}Placa{% endif %}</b>{% if pl.cor %} · {{ pl.cor }}{% endif %}
+        · <span class="selo selo-{{ pl.status|lower }}">{{ pl.get_status_display }}{% if pl.impressora %} na {{ pl.impressora }}{% endif %}</span>
+        <small class="muted">já começou, não dá para mudar</small></li>{% endfor %}
+    </ul>
+  {% endif %}
+  <div id="placas"></div>
+
+  <div class="barra-botoes">
+    <a class="botao" href="{% if voltar %}{{ voltar }}{% else %}{% url 'producao:painel' %}{% endif %}">Cancelar</a>
+    <button class="botao primario" type="submit">Salvar alterações</button>
+  </div>
+</form>
+{{ impressoras|json_script:"impressoras" }}
+{{ placas_json|json_script:"placas-inicial" }}
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if pode %}
+<script src="{% static 'painel/js/placas.js' %}"></script>
+<script>
+  (function () {
+    const ler = id => JSON.parse(document.getElementById(id).textContent);
+    const placas = ler('placas-inicial');
+    const ed = new EditorPlacas(document.getElementById('placas'), { impressoras: ler('impressoras'), placas: placas, antes: {{ travadas|length }} });
+    // se todas as placas já começaram, o editor não precisa de linha vazia
+    if (!placas.length && {{ travadas|length }}) { ed.lista.innerHTML = ''; ed.mudou(); }
+  })();
+</script>
+{% endif %}{% endblock %}

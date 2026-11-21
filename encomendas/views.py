@@ -269,11 +269,15 @@ def pedidos(request):
 def pedido(request, pk):
     p = get_object_or_404(Pedido.objects.select_related('cliente', 'orcamento'), pk=pk)
     from producao.servicos import andamento_item
-    itens = list(p.itens.select_related('produto').prefetch_related('impressoes'))
+    itens = list(p.itens.select_related('produto').prefetch_related('producoes__placas'))
+    falta_imprimir = False
     for i in itens:
         i.producao = andamento_item(i)
+        i.imprimivel = not (i.produto_id and (hasattr(i.produto, 'kit') or i.produto.product.startswith('Frete')))
+        if i.producao['falta'] and i.imprimivel:
+            falta_imprimir = True
     return render(request, 'encomendas/pedido.html', {
-        'menu': 'pedidos', 'p': p, 'itens': itens, 'em_producao': p.status in ETAPAS,
+        'menu': 'pedidos', 'p': p, 'itens': itens, 'em_producao': p.status in ETAPAS, 'falta_imprimir': falta_imprimir,
         'etapas': [{'s': s, 'nome': s.label, 'feito': ETAPAS.index(s) <= ETAPAS.index(p.status)
                     if p.status in ETAPAS else p.status == StatusPedido.ENTREGUE} for s in ETAPAS],
         'formas': FormaPagamento.choices, 'hoje': timezone.localdate(),
