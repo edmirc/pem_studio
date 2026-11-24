@@ -6,6 +6,7 @@
   <div><p class="migalha">Produção</p><h1>Impressão</h1>
     <p class="sub">{{ k.imprimindo }} placa{{ k.imprimindo|pluralize }} imprimindo · {{ fila|length }} na fila · {{ acabamento|length }} no acabamento</p></div>
   <div class="acoes">
+    <a class="botao" href="{% url 'producao:relatorio' %}">Relatório</a>
     <a class="botao" href="{% url 'producao:estoque' %}">Estoque</a>
     <a class="botao primario" href="{% url 'producao:nova' %}">+ Nova impressão</a>
   </div>

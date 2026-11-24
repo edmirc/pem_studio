@@ -90,14 +90,17 @@ def gerar_da_compra(obj, Lancamento=None):
     conta = obj.pagamento
     n = _parcelas(d['parcelas'])
     credito = bool(conta and conta.operacao == 'CREDITO')
-    if not credito and n == 1:
+    boleto = bool(conta and conta.operacao == 'BOLETO')
+    if boleto:
+        vencs = [somar_meses(obj.date, i) for i in range(n)]  # fica em aberto até marcar "Paguei"
+    elif not credito and n == 1:
         vencs = [obj.date]                                  # Pix, débito, dinheiro: pago na hora
     elif credito:
         vencs = [vencimento_fatura(conta, obj.date, i) for i in range(n)]
     else:
         vencs = [somar_meses(obj.date, i) for i in range(n)]  # boleto/carnê parcelado
     for i, (venc, valor) in enumerate(zip(vencs, dividir(obj.valor, n)), start=1):
-        pago = venc < hoje or (not credito and venc <= hoje)
+        pago = not boleto and (venc < hoje or (not credito and venc <= hoje))
         Lancamento.objects.create(
             tipo='PAGAR', descricao=d['descricao'][:200], categoria=d['categoria'], valor=valor,
             vencimento=venc, conta=conta, parcela=i, parcelas=n,
@@ -139,6 +142,7 @@ def gerar_parcelas_manuais(dados, n):
         criados.append(Lancamento.objects.create(
             tipo=dados['tipo'], descricao=dados['descricao'], categoria=dados['categoria'], valor=valor,
             vencimento=venc, conta=conta, cliente=dados.get('cliente'), observacao=dados.get('observacao', ''),
+            forma=dados.get('forma') or '',
             parcela=i if n > 1 else None, parcelas=n if n > 1 else None,
             pago_em=dados.get('pago_em') if i == 1 else None))
     return criados
@@ -157,7 +161,8 @@ def taxas_maquininha(Configuracao=None):
     return {'DEBITO': cfg.taxa_debito, 'CREDITO': cfg.taxa_credito_1x}
 
 
-NOMES_FORMA = {'PIX': 'Pix', 'DEBITO': 'Débito', 'CREDITO': 'Crédito', 'DINHEIRO': 'Dinheiro'}
+NOMES_FORMA = {'PIX': 'Pix', 'DEBITO': 'Débito', 'CREDITO': 'Crédito', 'DINHEIRO': 'Dinheiro', 'BOLETO': 'Boleto',
+               'LINK': 'Link de pagamento'}
 
 
 def _liquido(bruto, forma, taxas):

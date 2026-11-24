@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import kits, views
+from . import kits, relatorio, views
 
 app_name = 'producao'
 
 urlpatterns = [
     path('impressao/', views.painel, name='painel'),
     path('impressao/nova/', views.nova, name='nova'),
+    path('impressao/relatorio/', relatorio.relatorio, name='relatorio'),
     path('impressao/<int:pk>/alterar/', views.alterar, name='alterar'),
     path('impressao/<int:pk>/<slug:acao>/', views.acao, name='acao'),
     path('impressao/placa/<int:pk>/<slug:acao>/', views.acao_placa, name='placa_acao'),

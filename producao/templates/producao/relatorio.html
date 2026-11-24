@@ -1,0 +1,143 @@
+{% extends 'painel/base.html' %}
+{% load static painel_tags %}
+{% block titulo %}Relatório de impressão{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><p class="migalha"><a href="{% url 'producao:painel' %}">Impressão</a></p><h1>Relatório de impressão</h1>
+    <p class="sub">{{ titulo }}</p></div>
+  <div class="acoes">
+    {% if anterior %}<a class="botao icone" href="?periodo={{ tipo }}&data={{ anterior|date:'Y-m-d' }}" title="Período anterior" aria-label="Período anterior">‹</a>{% endif %}
+    {% if proximo %}<a class="botao icone" href="?periodo={{ tipo }}&data={{ proximo|date:'Y-m-d' }}" title="Próximo período" aria-label="Próximo período">›</a>{% endif %}
+    <a class="botao" href="?{{ csv }}">Baixar planilha (CSV)</a>
+  </div>
+</div>
+
+<form method="get" class="filtros">
+  <div class="abas-periodo chips-filtro">
+    <a class="chip {% if tipo == 'semana' %}ativo{% endif %}" href="?periodo=semana">Esta semana</a>
+    <a class="chip {% if tipo == 'mes' %}ativo{% endif %}" href="?periodo=mes">Este mês</a>
+  </div>
+  <input type="hidden" name="periodo" value="personalizado">
+  <label class="filtro-data">De <input class="campo" type="date" name="de" value="{{ ini|date:'Y-m-d' }}"></label>
+  <label class="filtro-data">até <input class="campo" type="date" name="ate" value="{{ fim|date:'Y-m-d' }}"></label>
+  <button class="botao" type="submit">Ver período</button>
+</form>
+
+<div class="kpis">
+  <div class="cartao kpi"><span>Peças prontas</span><strong>{{ t.pecas }}</strong>
+    <small class="muted">{{ t.producoes }} produç{{ t.producoes|pluralize:"ão,ões" }}{% if t.perdidas %} · {{ t.perdidas }} perdida{{ t.perdidas|pluralize }} no acabamento{% endif %}</small></div>
+  <div class="cartao kpi"><span>Placas impressas</span><strong>{{ t.placas }}</strong>
+    <small class="muted">{{ t.horas|num:1 }} h de máquina · {{ t.gramas|num:0 }} g</small></div>
+  <div class="cartao kpi"><span>Custo de impressão</span><strong>{{ t.custo_total|brl }}</strong>
+    <small class="muted">{% if t.custo_peca %}{{ t.custo_peca|brl }} por peça pronta{% else %}filamento + máquina{% endif %}</small></div>
+  <div class="cartao kpi {% if t.falhas %}kpi-alerta{% endif %}"><span>Falhas</span><strong class="{% if t.falhas %}negativo{% endif %}">{{ t.falhas }}</strong>
+    <small class="muted">{% if t.falhas %}{{ t.taxa_falha }}% das placas · {{ t.custo_falhas|brl }} perdidos{% else %}nenhuma placa perdida{% endif %}</small></div>
+</div>
+
+<div class="duas-colunas largura-2-1">
+  <section class="cartao">
+    <h3 class="titulo-cartao">Horas de impressão por dia <small class="muted">placas que terminaram de imprimir</small></h3>
+    {% if grafico.rotulos %}
+      <div class="grafico"><canvas id="g-horas" role="img" aria-label="Horas de impressão por dia"></canvas></div>
+    {% else %}<p class="muted">Período longo demais para o gráfico diário. Veja as tabelas abaixo.</p>{% endif %}
+  </section>
+
+  <section class="cartao">
+    <h3 class="titulo-cartao">Para onde foi o dinheiro</h3>
+    <dl class="kit-contas">
+      <dt>Filamento usado <small class="muted">({{ t.gramas|num:0 }} g × {{ t.kg|brl }}/kg)</small></dt><dd>{{ t.filamento|brl }}</dd>
+      <dt>Máquina <small class="muted">(R$/h de cada impressora, já com energia)</small></dt><dd>{{ t.maquina|brl }}</dd>
+      <dt>Perdido em falhas</dt><dd class="{% if t.custo_falhas %}negativo{% endif %}">{{ t.custo_falhas|brl }}</dd>
+      <dt class="total">Custo de impressão</dt><dd class="total">{{ t.custo_total|brl }}</dd>
+      <dt>Energia estimada <small class="muted">(dentro do custo de máquina, a {{ t.preco_kwh|brl }}/kWh)</small></dt><dd>{{ t.energia|brl }}</dd>
+    </dl>
+    <h4 class="sub-titulo">Compras no período <small class="muted">(dinheiro que saiu)</small></h4>
+    <dl class="kit-contas">
+      <dt>Filamento <small class="muted">({{ compras.n_filamento }} compra{{ compras.n_filamento|pluralize }}{% if compras.filamento_kg %}, {{ compras.filamento_kg|num:1 }} kg{% endif %})</small></dt><dd>{{ compras.filamento|brl }}</dd>
+      <dt>Insumos <small class="muted">({{ compras.n_insumos }} compra{{ compras.n_insumos|pluralize }})</small></dt><dd>{{ compras.insumos|brl }}</dd>
+      <dt class="total">Total comprado</dt><dd class="total">{{ compras.total|brl }}</dd>
+    </dl>
+  </section>
+</div>
+
+<section class="cartao tabela-rolavel">
+  <h3 class="titulo-cartao">Por impressora</h3>
+  <table class="tabela">
+    <thead><tr><th>Impressora</th><th class="num">Placas</th><th class="num">Horas</th><th class="num" title="Horas imprimindo ÷ horas do período">Uso do tempo</th>
+      <th class="num">Filamento</th><th class="num">Falhas</th><th class="num">Custo</th></tr></thead>
+    <tbody>
+    {% for d in por_impressora %}
+      <tr><td>{% if d.imp %}<b>{{ d.imp.nome }}</b><small class="muted bloco">{{ d.imp.modelo }}</small>{% else %}<span class="muted">Sem impressora</span>{% endif %}</td>
+        <td class="num">{{ d.placas }}</td>
+        <td class="num">{{ d.horas|num:1 }} h</td>
+        <td class="num"><span class="barra-uso" aria-hidden="true"><i style="width: {{ d.ocupacao }}%"></i></span> {{ d.ocupacao }}%</td>
+        <td class="num">{{ d.gramas|num:0 }} g</td>
+        <td class="num">{% if d.falhas %}<span class="negativo">{{ d.falhas }}</span><small class="muted bloco">{{ d.gramas_falha|num:0 }} g</small>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="num">{{ d.custo|brl }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="vazio">Nenhuma impressão no período.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="cartao tabela-rolavel">
+  <h3 class="titulo-cartao">Peças prontas <small class="muted">produções concluídas no período</small></h3>
+  <table class="tabela">
+    <thead><tr><th>Peça</th><th>Para</th><th class="num">Prontas</th><th class="num">Placas</th><th class="num">Horas</th><th class="num">Filamento</th>
+      <th class="num">Custo por peça</th><th class="num">Preço de venda</th></tr></thead>
+    <tbody>
+    {% for d in por_produto %}
+      <tr><td>{% if d.produto %}{{ d.produto|com_foto }}{% else %}{{ d.nome }}{% endif %}</td>
+        <td>{{ d.destino }}</td>
+        <td class="num"><b>{{ d.pecas }}</b>{% if d.perdidas %}<small class="negativo bloco">{{ d.perdidas }} perdida{{ d.perdidas|pluralize }}</small>{% endif %}</td>
+        <td class="num">{{ d.placas }}</td>
+        <td class="num">{{ d.horas|num:1 }} h</td>
+        <td class="num">{{ d.gramas|num:0 }} g</td>
+        <td class="num">{% if d.custo_peca %}{{ d.custo_peca|brl }}{% else %}—{% endif %}</td>
+        <td class="num">{% if d.preco %}{{ d.preco|brl }}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="8" class="vazio">Nenhuma peça ficou pronta no período.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<details class="cartao detalhes-placas">
+  <summary class="titulo-cartao">Todas as placas do período ({{ placas|length }} impressa{{ placas|length|pluralize }}, {{ falhas|length }} falha{{ falhas|length|pluralize }})</summary>
+  <div class="tabela-rolavel">
+  <table class="tabela">
+    <thead><tr><th>Quando</th><th>Peça</th><th>Placa</th><th>Impressora</th><th class="num">Tempo</th><th class="num">Gramas</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for pl in placas %}<tr><td>{{ pl.impresso_em|date:"d/m H:i" }}</td><td>{{ pl.producao.qnt }}× {{ pl.producao.nome }}</td>
+      <td>{{ pl.nome_placa|default:"—" }}{% if pl.cor %} · {{ pl.cor }}{% endif %}</td><td>{{ pl.impressora|default:"—" }}</td>
+      <td class="num">{{ pl.tempo_texto|default:"—" }}</td><td class="num">{% if pl.gramas %}{{ pl.gramas|num:0 }}{% else %}—{% endif %}</td>
+      <td><span class="selo selo-pronta">Impressa</span></td></tr>{% endfor %}
+    {% for f in falhas %}<tr><td>{{ f.data|date:"d/m H:i" }}</td><td>{{ f.placa.producao.nome }}</td>
+      <td>{{ f.placa.nome_placa|default:"—" }}</td><td>{{ f.impressora|default:"—" }}</td>
+      <td class="num">{{ f.horas|num:1 }} h</td><td class="num">{% if f.gramas %}{{ f.gramas|num:0 }}{% else %}—{% endif %}</td>
+      <td><span class="selo selo-falhou">Falhou</span>{% if f.motivo %} <small class="muted">{{ f.motivo }}</small>{% endif %}</td></tr>{% endfor %}
+    {% if not placas and not falhas %}<tr><td colspan="7" class="vazio">Nada impresso no período.</td></tr>{% endif %}
+    </tbody>
+  </table>
+  </div>
+</details>
+<p class="muted nota-relatorio">O custo usa o tempo e as gramas informados em cada placa, o preço médio do filamento das suas compras ({{ t.kg|brl }}/kg) e o valor por hora de cada impressora. As compras mostram o que foi pago no período, que pode ser diferente do que foi gasto imprimindo.</p>
+{{ grafico|json_script:"dados-grafico" }}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'painel/js/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+  const d = JSON.parse(document.getElementById('dados-grafico').textContent);
+  const el = document.getElementById('g-horas');
+  if (!el || !window.Chart) return;
+  const fmt = v => `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`;
+  new Chart(el, {
+    type: 'bar',
+    data: { labels: d.rotulos, datasets: [{ label: 'Horas', data: d.valores, backgroundColor: '#2f7d6d', borderRadius: 4, maxBarThickness: 28 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${fmt(c.parsed.y)} de impressão` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: fmt }, grid: { color: '#ecebe6' } } },
+    },
+  });
+})();
+</script>
+{% endblock %}

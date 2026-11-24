@@ -127,6 +127,7 @@ class OperacaoFinaceira(models.TextChoices):
     PIX = 'PIX', 'PIX'
     SAQUE = 'SAQUE', 'Saque'
     DINHEIRO = 'DINHEIRO', 'Dinheiro'
+    BOLETO = 'BOLETO', 'Boleto'
 
 
 class Contas(models.Model):

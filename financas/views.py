@@ -31,7 +31,7 @@ class LancamentoForm(forms.ModelForm):
 
     class Meta:
         model = Lancamento
-        fields = ['tipo', 'descricao', 'categoria', 'valor', 'vencimento', 'conta', 'cliente', 'observacao']
+        fields = ['tipo', 'descricao', 'categoria', 'valor', 'vencimento', 'forma', 'conta', 'cliente', 'observacao']
         widgets = {'vencimento': DATA, 'tipo': forms.HiddenInput(),
                    'valor': forms.NumberInput(attrs={'step': '0.01', 'min': '0', 'inputmode': 'decimal'})}
 
@@ -46,10 +46,14 @@ class LancamentoForm(forms.ModelForm):
         tipo = self.data.get('tipo') or self.initial.get('tipo') or (self.instance.tipo if self.instance.pk else 'PAGAR')
         if tipo == TipoLancamento.PAGAR:
             self.fields.pop('cliente')
+            self.fields.pop('forma')
             self.fields['conta'].label = 'Pago com (conta ou cartão)'
             self.fields['conta'].help_text = 'No cartão de crédito, as parcelas entram nas faturas.'
         else:
             self.fields['conta'].label = 'Recebido em (conta)'
+            self.fields['forma'].label = 'Forma de recebimento'
+            self.fields['forma'].help_text = ('Boleto e link de pagamento: marque como recebido quando o dinheiro '
+                                              'cair na conta (boleto costuma levar 1 a 3 dias úteis).')
             self.fields['categoria'].initial = Categoria.VENDA
 
 

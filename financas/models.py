@@ -118,6 +118,16 @@ class DespesaFixa(models.Model):
         return self.descricao
 
 
+class FormaRecebimento(models.TextChoices):
+    """Formas de pagamento das contas (as das vendas + boleto e link de pagamento)."""
+    PIX = 'PIX', 'Pix'
+    DINHEIRO = 'DINHEIRO', 'Dinheiro'
+    DEBITO = 'DEBITO', 'Débito'
+    CREDITO = 'CREDITO', 'Crédito'
+    BOLETO = 'BOLETO', 'Boleto'
+    LINK = 'LINK', 'Link de pagamento'
+
+
 class Lancamento(models.Model):
     tipo = models.CharField('Tipo', max_length=8, choices=TipoLancamento.choices, default=TipoLancamento.PAGAR)
     descricao = models.CharField('Descrição', max_length=200)
@@ -138,7 +148,7 @@ class Lancamento(models.Model):
     # recebimentos automáticos das vendas
     feira = models.ForeignKey(CadFeiras, on_delete=models.CASCADE, null=True, blank=True, related_name='lancamentos')
     venda_interna = models.ForeignKey(VendasInternas, on_delete=models.CASCADE, null=True, blank=True, related_name='lancamentos')
-    forma = models.CharField('Forma de pagamento', max_length=20, choices=FormaPagamento.choices, blank=True)
+    forma = models.CharField('Forma de pagamento', max_length=20, choices=FormaRecebimento.choices, blank=True)
     pedido = models.ForeignKey('encomendas.Pedido', on_delete=models.CASCADE, null=True, blank=True, related_name='lancamentos')
     competencia = models.DateField('Mês de referência', null=True, blank=True)
     baixa_automatica = models.BooleanField(default=False, editable=False)

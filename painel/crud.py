@@ -383,6 +383,9 @@ def lista(request, slug):
 def editar(request, slug, pk=None):
     cfg = get_config(slug)
     Form = form_para(cfg)
+    if slug == 'vendas-internas' and pk is None:
+        from . import venda_direta
+        return venda_direta.nova(request)  # venda com vários produtos
     obj = get_object_or_404(cfg['model'], pk=pk) if pk else None
     if slug == 'produtos' and obj is not None and hasattr(obj, 'kit'):
         return redirect('producao:kit', pk=obj.kit.pk)  # kit se edita na tela de kits

@@ -37,6 +37,12 @@
   </section>
 
   <section class="pdv-lateral">
+    <div class="cartao cesta" id="cesta" hidden>
+      <div class="cesta-topo"><b>Cesta do cliente</b><button type="button" class="link pequeno perigo" id="cesta-limpar">Esvaziar</button></div>
+      <ul class="cesta-itens" id="cesta-itens"></ul>
+      <div class="cesta-total"><span id="cesta-resumo"></span><strong id="cesta-total"></strong></div>
+      <button type="button" class="botao primario" id="cesta-fechar">Receber</button>
+    </div>
     {% include 'painel/parciais/pdv_vendas.html' %}
   </section>
 </div>
@@ -44,10 +50,12 @@
 <dialog id="janela-venda" class="janela">
   <form hx-post="{% url 'painel:pdv_adicionar' feira.pk %}" hx-target="#vendas" hx-swap="outerHTML" id="form-venda">
     <input type="hidden" name="produto" id="v-produto">
+    <div id="v-cesta-campos"></div>
     <div class="janela-topo">
       <h2 id="v-nome">Produto</h2>
       <button type="button" class="botao icone" onclick="fecharVenda()" aria-label="Fechar">×</button>
     </div>
+    <div id="v-campos-produto">
     <label class="rotulo">Quantidade</label>
     <div class="contador">
       <button type="button" class="botao icone grande" onclick="mudarQnt(-1)">−</button>
@@ -57,12 +65,15 @@
     <label class="rotulo" for="v-preco">Preço unitário (R$)</label>
     <input class="campo valor-grande" type="number" step="0.01" min="0" name="preco" id="v-preco" inputmode="decimal" required>
     <div class="total-venda"><span>Total</span><strong id="v-total">R$ 0,00</strong></div>
+    </div>
+    <p class="v-cesta-aviso" id="v-cesta-aviso" hidden></p>
     <label class="rotulo">Forma de pagamento — toque para registrar</label>
     <div class="pagamentos">
       {% for k, nome in formas %}
         <button type="submit" name="pagamento" value="{{ k }}" class="botao pag pag-{{ k|lower }}">{{ nome }}</button>
       {% endfor %}
     </div>
+    <button type="button" class="botao cesta-mais" id="v-cesta-mais">+ Pôr na cesta e escolher outro produto</button>
   </form>
 </dialog>
 {% endblock %}
@@ -77,14 +88,71 @@
   const brl = x => x.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   function quantidade() { return Math.max(1, parseInt(qnt.value, 10) || 1); }
+  function precoAtual() { return parseFloat(String(preco.value).replace(',', '.')) || 0; }
   function atualizarTotal() {
-    const p = parseFloat(String(preco.value).replace(',', '.')) || 0;
-    total.textContent = brl(Math.round(p * quantidade() * 100) / 100);
+    total.textContent = brl(Math.round(precoAtual() * quantidade() * 100) / 100);
+    avisoCesta();
   }
+
+  // ---- cesta: vários produtos do mesmo cliente, pagos juntos ----
+  let cesta = [];
+  let soCesta = false;  // janela aberta pelo botão "Receber" (sem produto novo)
+  const somaCesta = () => cesta.reduce((t, i) => t + Math.round(i.preco * i.qnt * 100) / 100, 0);
+  function desenharCesta() {
+    const caixa = document.getElementById('cesta');
+    caixa.hidden = !cesta.length;
+    document.getElementById('cesta-itens').innerHTML = cesta.map((i, n) =>
+      `<li><span>${i.qnt}× ${i.nome.replace(/[&<>"]/g, '')}</span><span class="num">${brl(i.preco * i.qnt)}</span>
+       <button type="button" class="botao icone pequeno perigo" data-n="${n}" aria-label="Tirar da cesta">×</button></li>`).join('');
+    const itens = cesta.reduce((t, i) => t + i.qnt, 0);
+    document.getElementById('cesta-resumo').textContent = `${itens} ite${itens > 1 ? 'ns' : 'm'}`;
+    document.getElementById('cesta-total').textContent = brl(somaCesta());
+  }
+  function avisoCesta() {
+    const aviso = document.getElementById('v-cesta-aviso');
+    if (!cesta.length) { aviso.hidden = true; return; }
+    const comEste = somaCesta() + (soCesta ? 0 : Math.round(precoAtual() * quantidade() * 100) / 100);
+    const n = cesta.length + (soCesta ? 0 : 1);
+    aviso.hidden = false;
+    aviso.innerHTML = `${soCesta ? 'Cesta' : 'Com a cesta'}: <b>${n} produto${n > 1 ? 's' : ''}</b> · cobrar <b>${brl(comEste)}</b>`;
+  }
+  function camposCesta() {
+    document.getElementById('v-cesta-campos').innerHTML = cesta.map(i =>
+      `<input type="hidden" name="cesta_produto" value="${i.id}"><input type="hidden" name="cesta_qnt" value="${i.qnt}"><input type="hidden" name="cesta_preco" value="${i.preco.toFixed(2)}">`).join('');
+  }
+  document.getElementById('cesta-itens').addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    cesta.splice(parseInt(b.dataset.n, 10), 1); desenharCesta();
+  });
+  document.getElementById('cesta-limpar').addEventListener('click', () => {
+    if (confirm('Esvaziar a cesta? Nada foi registrado ainda.')) { cesta = []; desenharCesta(); }
+  });
+  document.getElementById('cesta-fechar').addEventListener('click', () => {
+    soCesta = true;
+    document.getElementById('v-produto').value = '';
+    document.getElementById('v-nome').textContent = 'Receber a cesta';
+    document.getElementById('v-campos-produto').hidden = true;
+    document.getElementById('v-cesta-mais').hidden = true;
+    camposCesta(); avisoCesta();
+    janela.showModal();
+  });
+  document.getElementById('v-cesta-mais').addEventListener('click', () => {
+    if (!preco.value) { preco.focus(); return; }
+    cesta.push({ id: document.getElementById('v-produto').value, nome: document.getElementById('v-nome').textContent,
+                 qnt: quantidade(), preco: precoAtual() });
+    desenharCesta();
+    janela.close();
+    document.getElementById('busca-produto').value = '';
+    filtrar();
+  });
 
   document.getElementById('grade-produtos').addEventListener('click', e => {
     const b = e.target.closest('.produto');
     if (!b) return;
+    soCesta = false;
+    document.getElementById('v-campos-produto').hidden = false;
+    document.getElementById('v-cesta-mais').hidden = false;
+    camposCesta();
     document.getElementById('v-produto').value = b.dataset.id;
     document.getElementById('v-nome').textContent = b.querySelector('.nome').textContent;
     const p = parseFloat(b.dataset.preco) || 0;
@@ -101,10 +169,11 @@
   window.fecharVenda = () => janela.close();
 
   document.getElementById('form-venda').addEventListener('htmx:beforeRequest', e => {
-    if (!preco.value) { e.preventDefault(); preco.focus(); }
+    if (!soCesta && !preco.value) { e.preventDefault(); preco.focus(); }
   });
   document.body.addEventListener('htmx:afterRequest', e => {
     if (e.detail.elt.id === 'form-venda' && e.detail.successful) {
+      cesta = []; desenharCesta(); soCesta = false;
       janela.close();
       document.getElementById('busca-produto').value = '';
       filtrar();

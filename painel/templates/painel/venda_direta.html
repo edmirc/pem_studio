@@ -1,0 +1,142 @@
+{% extends 'painel/base.html' %}
+{% load painel_tags %}
+{% block titulo %}Nova venda direta{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><p class="migalha"><a href="{% url 'painel:lista' 'vendas-internas' %}">Vendas diretas</a></p><h1>Nova venda</h1>
+    <p class="sub">Um cliente, quantos produtos precisar, uma forma de pagamento.</p></div>
+</div>
+
+<form method="post" id="form-venda-direta" novalidate>{% csrf_token %}
+  <input type="hidden" name="proximo" value="{{ proximo }}">
+  <div class="venda-grade">
+    <div>
+      <section class="cartao">
+        <div class="grade-campos">
+          <div class="grupo-campo largo {% if erros.client %}com-erro{% endif %}"><label for="f-cliente">Cliente <span class="obrig">*</span></label>
+            <select class="campo" name="client" id="f-cliente" required>
+              <option value="">Escolha o cliente…</option>
+              {% for c in clientes %}<option value="{{ c.pk }}" {% if v.client|stringformat:'s' == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+            <small class="dica">Cliente novo? <a href="{% url 'painel:novo' 'clientes' %}?proximo={{ request.path|urlencode }}">Cadastrar cliente</a></small></div>
+          <div class="grupo-campo {% if erros.date %}com-erro{% endif %}"><label for="f-data">Data</label>
+            <input class="campo" type="date" name="date" id="f-data" value="{{ v.date }}" required></div>
+        </div>
+      </section>
+
+      <section class="cartao {% if erros.itens %}com-erro{% endif %}">
+        <h3 class="titulo-cartao">Produtos</h3>
+        <div class="rolar-x"><table class="tabela tabela-itens-venda">
+          <thead><tr><th>Produto</th><th class="num">Qtd.</th><th class="num">Preço un.</th><th class="num">Subtotal</th><th></th></tr></thead>
+          <tbody id="itens"></tbody>
+        </table></div>
+        <div class="busca-produto-venda">
+          <input class="campo" type="search" id="busca" placeholder="Buscar produto para adicionar…" autocomplete="off" aria-label="Buscar produto">
+          <ul class="sugestoes" id="sugestoes" hidden></ul>
+        </div>
+        {% if erros.itens %}<small class="erro">{{ erros.itens }}</small>{% endif %}
+      </section>
+    </div>
+
+    <aside class="venda-lateral">
+      <section class="cartao">
+        <div class="total-venda grande"><span>Total</span><strong id="total">R$ 0,00</strong></div>
+        <p class="muted" id="resumo-itens">Nenhum produto ainda.</p>
+        <label class="rotulo">Forma de pagamento</label>
+        <div class="pagamentos escolha {% if erros.pagment %}com-erro{% endif %}">
+          {% for k, nome in formas %}
+            <label class="botao pag pag-{{ k|lower }}"><input type="radio" name="pagment" value="{{ k }}" {% if v.pagment == k %}checked{% endif %}> {{ nome }}</label>
+          {% endfor %}
+        </div>
+        <div class="barra-botoes coluna">
+          <button class="botao primario" type="submit">Registrar venda</button>
+          <button class="botao" type="submit" name="outra" value="1">Registrar e fazer outra</button>
+          <a class="botao" href="{% url 'painel:lista' 'vendas-internas' %}">Cancelar</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</form>
+{{ produtos|json_script:"produtos" }}
+{{ linhas|json_script:"linhas" }}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const produtos = JSON.parse(document.getElementById('produtos').textContent);
+  const porId = Object.fromEntries(produtos.map(p => [String(p.id), p]));
+  const corpo = document.getElementById('itens'), busca = document.getElementById('busca'), sug = document.getElementById('sugestoes');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const num = v => { let s = String(v || '').trim(); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? n : NaN; };
+
+  function adicionar(id, qnt, preco) {
+    const p = porId[String(id)]; if (!p) return;
+    // produto que já está na lista: só soma a quantidade
+    const ja = corpo.querySelector(`tr[data-id="${p.id}"]`);
+    if (ja && preco === undefined) { const q = ja.querySelector('[name=qnt]'); q.value = (parseInt(q.value, 10) || 0) + 1; calcular(); return; }
+    const tr = document.createElement('tr');
+    tr.dataset.id = p.id;
+    const pr = preco !== undefined && preco !== '' ? preco : p.preco;
+    tr.innerHTML = `<td><input type="hidden" name="produto" value="${p.id}"><span class="com-foto">${p.mini ? `<img src="${esc(p.mini)}" alt="">` : '<span class="sem-foto"></span>'}<span>${esc(p.nome)}${p.estoque ? `<small class="muted bloco">${esc(p.estoque)}</small>` : ''}</span></span></td>
+      <td class="num"><input class="campo campo-qnt" type="number" name="qnt" min="1" value="${qnt || 1}" inputmode="numeric" aria-label="Quantidade de ${esc(p.nome)}"></td>
+      <td class="num"><input class="campo campo-preco-un" name="preco" value="${pr ? Number(String(pr).replace(',', '.')).toFixed(2).replace('.', ',') : ''}" inputmode="decimal" placeholder="0,00" aria-label="Preço de ${esc(p.nome)}"></td>
+      <td class="num sub"></td>
+      <td class="acoes-linha"><button type="button" class="link pequeno perigo" aria-label="Tirar ${esc(p.nome)}">Tirar</button></td>`;
+    tr.querySelector('button').addEventListener('click', () => { tr.remove(); calcular(); });
+    tr.addEventListener('input', calcular);
+    corpo.appendChild(tr);
+    calcular();
+    if (!pr) tr.querySelector('[name=preco]').focus();
+  }
+
+  function calcular() {
+    let total = 0, itens = 0, sem = 0;
+    corpo.querySelectorAll('tr').forEach(tr => {
+      const q = Math.max(1, parseInt(tr.querySelector('[name=qnt]').value, 10) || 1);
+      const p = num(tr.querySelector('[name=preco]').value);
+      const s = isNaN(p) ? 0 : Math.round(p * q * 100) / 100;
+      if (isNaN(p)) sem++;
+      tr.querySelector('.sub').textContent = isNaN(p) ? '—' : brl(s);
+      total += s; itens += q;
+    });
+    document.getElementById('total').textContent = brl(total);
+    const n = corpo.children.length;
+    document.getElementById('resumo-itens').textContent = n
+      ? `${n} produto${n > 1 ? 's' : ''} · ${itens} ite${itens > 1 ? 'ns' : 'm'}` + (sem ? ` · ${sem} sem preço` : '')
+      : 'Nenhum produto ainda.';
+  }
+
+  // busca com sugestões (foto, preço e estoque)
+  let marcado = 0;
+  function sugerir() {
+    const t = busca.value.trim().toLowerCase();
+    if (!t) { sug.hidden = true; return; }
+    const achados = produtos.filter(p => p.nome.toLowerCase().includes(t) || p.cat.toLowerCase().includes(t)).slice(0, 8);
+    marcado = 0;
+    sug.innerHTML = achados.map((p, i) => `<li data-id="${p.id}" class="${i === 0 ? 'marcado' : ''}">
+      <span class="com-foto">${p.mini ? `<img src="${esc(p.mini)}" alt="">` : '<span class="sem-foto"></span>'}<span>${esc(p.nome)}<small class="muted bloco">${esc(p.cat)}${p.estoque ? ' · ' + esc(p.estoque) : ''}</small></span></span>
+      <b>${p.preco ? brl(p.preco) : 'sem preço'}</b></li>`).join('') || '<li class="vazio">Nenhum produto encontrado.</li>';
+    sug.hidden = false;
+  }
+  function escolher(id) { adicionar(id); busca.value = ''; sug.hidden = true; busca.focus(); }
+  busca.addEventListener('input', sugerir);
+  busca.addEventListener('keydown', e => {
+    const lis = [...sug.querySelectorAll('li[data-id]')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (!lis.length) return;
+      lis[marcado].classList.remove('marcado');
+      marcado = (marcado + (e.key === 'ArrowDown' ? 1 : -1) + lis.length) % lis.length;
+      lis[marcado].classList.add('marcado');
+    } else if (e.key === 'Enter') {
+      e.preventDefault(); if (lis[marcado]) escolher(lis[marcado].dataset.id);
+    } else if (e.key === 'Escape') { sug.hidden = true; }
+  });
+  sug.addEventListener('mousedown', e => { const li = e.target.closest('li[data-id]'); if (li) { e.preventDefault(); escolher(li.dataset.id); } });
+  busca.addEventListener('blur', () => setTimeout(() => { sug.hidden = true; }, 150));
+
+  JSON.parse(document.getElementById('linhas').textContent).forEach(l => adicionar(l.produto, l.qnt, l.preco));
+  calcular();
+})();
+</script>
+{% endblock %}

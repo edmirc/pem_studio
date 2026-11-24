@@ -778,3 +778,59 @@ li > .com-foto > img, li > .com-foto > .sem-foto { width: 22px; height: 22px; }
   .ep-linha .ep-imp { grid-column: 2 / -1; }
   .pr-topo { flex-direction: column; }
 }
+
+/* ---------- Relatório de impressão ---------- */
+.abas-periodo { display: flex; gap: 6px; margin-right: 8px; }
+.filtro-data { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+.filtro-data .campo { width: auto; }
+.barra-uso { display: inline-block; width: 60px; height: 6px; border-radius: 99px; background: #e9e7e0; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.barra-uso i { display: block; height: 100%; background: #2f7d6d; border-radius: 99px; }
+.detalhes-placas > summary { cursor: pointer; margin: 0; }
+.detalhes-placas[open] > summary { margin-bottom: 12px; }
+.nota-relatorio { font-size: .82rem; max-width: 80ch; }
+
+/* ---------- Cesta na venda da feira ---------- */
+.cesta { border: 2px solid var(--acento); }
+.cesta-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.cesta-itens { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.cesta-itens li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+.cesta-total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.cesta-total strong { font-size: 1.3rem; }
+.cesta > .botao { width: 100%; }
+.cesta-mais { width: 100%; margin-top: 12px; }
+.v-cesta-aviso { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: #fdf1e3; color: #8a4f12; }
+/* ---------- Venda direta com vários produtos ---------- */
+.venda-grade { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+.venda-grade > div > .cartao { margin-bottom: 18px; }
+.venda-lateral { position: sticky; top: 16px; }
+.tabela-itens-venda td { vertical-align: middle; }
+.tabela-itens-venda tbody:empty::after { content: 'Busque um produto abaixo para adicionar.'; display: table-row; color: var(--suave); }
+.campo-preco-un { width: 96px; text-align: right; }
+.busca-produto-venda { position: relative; margin-top: 12px; max-width: 520px; }
+.sugestoes { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 4px; background: #fff; border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 22, 28, .12); max-height: 340px; overflow-y: auto; }
+.sugestoes li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.sugestoes li.marcado, .sugestoes li:hover { background: var(--primaria-clara); }
+.sugestoes li .com-foto > img, .sugestoes li .com-foto > .sem-foto { width: 36px; height: 36px; }
+.total-venda.grande strong { font-size: 1.8rem; }
+.pagamentos.escolha label { display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.pagamentos.escolha input { accent-color: currentColor; }
+.pagamentos.escolha label:has(input:checked) { outline: 3px solid var(--texto); outline-offset: 2px; }
+.barra-botoes.coluna { flex-direction: column; align-items: stretch; margin-top: 16px; }
+@media (max-width: 980px) {
+  .venda-grade { grid-template-columns: 1fr; }
+  .venda-lateral { position: static; }
+}
+/* botões de pagamento mantêm a cor ao passar o mouse */
+.pag-pix:hover { background: #2f7d6d; }
+.pag-dinheiro:hover { background: #5b8c3a; }
+.pag-debito:hover { background: #3a6ea5; }
+.pag-credito:hover { background: #7a4fa0; }
+.pag:hover { color: #fff; border: 0; }
+/* no celular a cesta fica presa embaixo da tela, à vista enquanto escolhe os produtos */
+@media (max-width: 900px) {
+  .cesta { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 30; margin: 0; box-shadow: 0 10px 30px rgba(20, 22, 28, .25); }
+  .pdv-lateral .cartao.cesta { padding: 10px 14px; margin: 0; }
+  .cesta-itens { max-height: 84px; overflow-y: auto; }
+  .cesta-total { margin-bottom: 8px; }
+  body:has(#cesta:not([hidden])) .pdv { padding-bottom: 230px; }
+}

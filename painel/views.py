@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
+from django.db import transaction
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.http import HttpResponseBadRequest
@@ -158,22 +159,34 @@ def pdv(request, pk):
 @login_required
 @require_POST
 def pdv_adicionar(request, pk):
+    """Registra a venda do produto do momento e, se houver, dos produtos da cesta (mesma forma de pagamento)."""
     feira = get_object_or_404(CadFeiras, pk=pk)
-    produto = get_object_or_404(Product, pk=request.POST.get('produto'))
-    try:
-        qnt = max(1, int(request.POST.get('qnt', 1)))
-        if request.POST.get('preco', '') != '':
-            # preço unitário × quantidade: o servidor faz a conta
-            unitario = Decimal(request.POST['preco'].replace(',', '.'))
-            valor = (unitario * qnt).quantize(Decimal('0.01'))
-        else:
-            valor = Decimal(request.POST.get('valor', '').replace(',', '.'))
-    except (ValueError, InvalidOperation):
-        return HttpResponseBadRequest('Quantidade ou valor inválido')
     pagamento = request.POST.get('pagamento')
-    if pagamento not in dict(FormaPagamento.choices) or valor < 0:
+    if pagamento not in dict(FormaPagamento.choices):
         return HttpResponseBadRequest('Forma de pagamento inválida')
-    Feiras.objects.create(nomeFeira=feira, product=produto, qnt=qnt, value=valor, pagment=pagamento)
+    pedidos = list(zip(request.POST.getlist('cesta_produto'), request.POST.getlist('cesta_qnt'),
+                       request.POST.getlist('cesta_preco')))
+    if request.POST.get('produto'):
+        pedidos.append((request.POST['produto'], request.POST.get('qnt', 1), request.POST.get('preco', '')))
+    itens = []
+    try:
+        for pid, q, preco in pedidos:
+            produto = Product.objects.get(pk=int(pid))
+            qnt = max(1, int(q or 1))
+            if preco != '':
+                valor = (Decimal(str(preco).replace(',', '.')) * qnt).quantize(Decimal('0.01'))  # unitário × qnt
+            else:
+                valor = Decimal(request.POST.get('valor', '').replace(',', '.'))
+            if valor < 0:
+                raise ValueError
+            itens.append((produto, qnt, valor))
+    except (ValueError, InvalidOperation, Product.DoesNotExist):
+        return HttpResponseBadRequest('Produto, quantidade ou valor inválido')
+    if not itens:
+        return HttpResponseBadRequest('Nenhum produto')
+    with transaction.atomic():
+        for produto, qnt, valor in itens:
+            Feiras.objects.create(nomeFeira=feira, product=produto, qnt=qnt, value=valor, pagment=pagamento)
     atualizar_totais_feira(feira)
     return render(request, 'painel/parciais/pdv_vendas.html', _ctx_vendas_feira(feira))
 
