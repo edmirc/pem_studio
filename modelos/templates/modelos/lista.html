@@ -1,0 +1,82 @@
+{% extends 'painel/base.html' %}
+{% load painel_tags %}
+{% block titulo %}Modelos 3D{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><p class="migalha">Produção</p><h1>Modelos 3D</h1>
+    <p class="sub">{{ geral }} modelo{{ geral|pluralize }} guardado{{ geral|pluralize }} do MakerWorld e de outros sites.</p></div>
+  <div class="acoes"><a class="botao primario" href="{% url 'modelos:novo' %}">+ Guardar modelo</a></div>
+</div>
+
+<form method="get" action="{% url 'modelos:novo' %}" class="cartao colar-link">
+  <label for="colar">Cole o link de um modelo para guardar</label>
+  <div class="form-compacto">
+    <input class="campo" type="url" name="link" id="colar" placeholder="https://makerworld.com/pt/models/…" required autocomplete="off">
+    <button class="botao primario" type="submit">Guardar</button>
+  </div>
+</form>
+
+<div class="chips-filtro categorias-modelos">
+  <a class="chip {% if not f.categoria %}ativo{% endif %}" href="?">Todas <small>{{ geral }}</small></a>
+  {% for c in categorias %}<a class="chip {% if f.categoria == c.pk|stringformat:'s' %}ativo{% endif %}" href="?categoria={{ c.pk }}">{{ c.nome }} <small>{{ c.n }}</small></a>{% endfor %}
+  {% if sem_categoria %}<a class="chip {% if f.categoria == 'sem' %}ativo{% endif %}" href="?categoria=sem">Sem categoria <small>{{ sem_categoria }}</small></a>{% endif %}
+</div>
+
+<form method="get" class="filtros">
+  {% if f.categoria %}<input type="hidden" name="categoria" value="{{ f.categoria }}">{% endif %}
+  <input class="campo busca" type="search" name="q" value="{{ f.q }}" placeholder="Buscar por nome, autor, anotação…">
+  <select class="campo" name="fonte" onchange="this.form.submit()">
+    <option value="">Site: todos</option>
+    {% for fo in fontes %}<option value="{{ fo }}" {% if f.fonte == fo %}selected{% endif %}>{{ fo }}</option>{% endfor %}
+  </select>
+  <select class="campo" name="licenca" onchange="this.form.submit()">
+    <option value="">Licença: todas</option>
+    {% for k, n in licencas %}<option value="{{ k }}" {% if f.licenca == k %}selected{% endif %}>{{ n }}</option>{% endfor %}
+  </select>
+  <select class="campo" name="so" onchange="this.form.submit()">
+    <option value="">Mostrar todos</option>
+    <option value="favoritos" {% if f.so == 'favoritos' %}selected{% endif %}>Só favoritos</option>
+    <option value="produtos" {% if f.so == 'produtos' %}selected{% endif %}>Já viraram produto</option>
+    <option value="sem_arquivo" {% if f.so == 'sem_arquivo' %}selected{% endif %}>Ainda não baixados</option>
+  </select>
+  <button class="botao" type="submit">Buscar</button>
+</form>
+
+{% if modelos %}
+<div class="grade-modelos">
+  {% for m in modelos %}
+  <article class="cartao modelo">
+    <a class="modelo-foto" href="{% url 'modelos:editar' m.pk %}">
+      {% if m.miniatura or m.imagem %}<img src="{{ m.url_mini }}" alt="" loading="lazy">{% else %}<span class="modelo-sem-foto" aria-hidden="true">{{ m.nome|slice:":1" }}</span>{% endif %}
+    </a>
+    <form method="post" action="{% url 'modelos:favorito' m.pk %}" class="modelo-fav">{% csrf_token %}
+      <input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+      <button type="submit" class="{% if m.favorito %}ligado{% endif %}" aria-label="{% if m.favorito %}Tirar dos favoritos{% else %}Marcar como favorito{% endif %}" title="Favorito">★</button>
+    </form>
+    <div class="modelo-corpo">
+      <h3><a href="{% url 'modelos:editar' m.pk %}">{{ m.nome }}</a></h3>
+      <p class="modelo-meta">{% if m.categoria %}{{ m.categoria }}{% else %}Sem categoria{% endif %}{% if m.fonte %} · {{ m.fonte }}{% endif %}{% if m.autor %} · {{ m.autor }}{% endif %}</p>
+      <p class="modelo-selos">
+        <span class="selo selo-lic-{{ m.licenca|lower }}">{{ m.get_licenca_display }}</span>
+        {% if m.produto %}<a class="selo selo-pronta" href="{% url 'producao:produto' m.produto_id %}">No catálogo</a>{% endif %}
+        {% if not m.arquivo %}<span class="selo selo-fila">Não baixado</span>{% endif %}
+      </p>
+      <div class="modelo-acoes">
+        {% if m.link %}<a class="botao pequeno" href="{{ m.link }}" target="_blank" rel="noopener noreferrer">Abrir no {{ m.fonte|default:"site" }}</a>{% endif %}
+        {% if m.arq %}{% for fat in m.arq.fatiadores|slice:":1" %}<a class="botao pequeno" href="{{ fat.url }}" title="{{ m.arquivo }}">Abrir no {{ fat.nome }}</a>{% endfor %}
+          <a class="link pequeno" href="{{ m.arq.pasta }}" title="{{ m.arquivo }}">Pasta</a>{% endif %}
+        {% if m.produto %}<a class="link pequeno" href="{% url 'producao:nova' %}?produto={{ m.produto_id }}">Imprimir</a>{% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% if tem_mais %}<p class="centro"><a class="botao" href="?{% for k, v in f.items %}{% if v %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}mais={{ mais }}">Mostrar mais ({{ total|add:0 }} no total)</a></p>{% endif %}
+{% else %}
+<div class="cartao vazio-grande">
+  {% if geral %}<p><b>Nenhum modelo com esses filtros.</b></p><a class="botao" href="?">Ver todos</a>
+  {% else %}<p><b>A biblioteca está vazia.</b></p>
+    <p class="muted">Cole acima o link de um modelo do MakerWorld (ou Printables, Thingiverse…). O nome e a foto vêm sozinhos quando o site deixa.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,132 @@
+{% extends 'painel/base.html' %}
+{% load painel_tags %}
+{% block titulo %}{% if obj %}{{ obj.nome }}{% else %}Guardar modelo{% endif %}{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><p class="migalha"><a href="{% url 'modelos:lista' %}">Modelos 3D</a></p>
+    <h1>{% if obj %}{{ obj.nome }}{% else %}Guardar modelo{% endif %}</h1>
+    {% if obj %}<p class="sub">{% if obj.fonte %}{{ obj.fonte }} · {% endif %}guardado em {{ obj.criado_em|date:"d/m/Y" }}</p>{% endif %}</div>
+  {% if obj.link %}<div class="acoes"><a class="botao" href="{{ obj.link }}" target="_blank" rel="noopener noreferrer">Abrir no {{ obj.fonte|default:"site" }}</a></div>{% endif %}
+</div>
+
+<form method="post" enctype="multipart/form-data" class="cartao formulario form-produto" id="form-modelo" novalidate>{% csrf_token %}
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  {{ form.foto_link }}
+  {% if form.non_field_errors %}<div class="aviso error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+  <div class="grupo-campo largo {% if form.link.errors %}com-erro{% endif %}">
+    <label for="{{ form.link.id_for_label }}">Link do modelo</label>
+    <div class="form-compacto">{{ form.link }}<button type="button" class="botao" id="ler-link">Buscar nome e foto</button></div>
+    <small class="dica" id="status-link">Cole o link do MakerWorld, Printables, Thingiverse… e clique em buscar.</small>
+    {% for e in form.link.errors %}<small class="erro">{{ e }}</small>{% endfor %}
+  </div>
+
+  <div class="fp-grade">
+    <div class="fp-foto">
+      <label for="f-foto" class="caixa-foto {% if obj.imagem %}tem-foto{% endif %}" id="caixa-foto">
+        {% if obj.imagem %}<img src="{{ obj.url_foto }}" alt="Foto de {{ obj.nome }}" id="previa">{% else %}<img alt="" id="previa" hidden>{% endif %}
+        <span class="cf-texto">{% if obj.imagem %}Trocar a foto{% else %}Foto do modelo{% endif %}<small>escolha, arraste ou cole (Ctrl+V)</small></span>
+      </label>
+      <input type="file" name="foto" id="f-foto" accept="image/*" class="visualmente-oculto">
+      {% if obj.imagem %}<label class="caixa-marcar"><input type="checkbox" name="remover_foto" value="1"> Tirar a foto</label>{% endif %}
+    </div>
+    <div class="grade-campos">
+      <div class="grupo-campo largo {% if form.nome.errors %}com-erro{% endif %}"><label for="{{ form.nome.id_for_label }}">Nome <span class="obrig">*</span></label>
+        {{ form.nome }}{% for e in form.nome.errors %}<small class="erro">{{ e }}</small>{% endfor %}</div>
+      <div class="grupo-campo"><label for="{{ form.categoria.id_for_label }}">Categoria</label>{{ form.categoria }}</div>
+      <div class="grupo-campo"><label for="{{ form.nova_categoria.id_for_label }}">ou nova categoria</label>{{ form.nova_categoria }}</div>
+      <div class="grupo-campo"><label for="{{ form.autor.id_for_label }}">Autor</label>{{ form.autor }}</div>
+      <div class="grupo-campo"><label for="{{ form.licenca.id_for_label }}">Licença</label>{{ form.licenca }}
+        <small class="dica">{{ form.licenca.help_text }}</small></div>
+      <div class="grupo-campo largo" id="g-arquivo"><label for="{{ form.arquivo.id_for_label }}">Arquivo baixado (caminho na rede)</label>{{ form.arquivo }}
+        <small class="dica">Depois de baixar e salvar no servidor: botão direito no arquivo → "Copiar como caminho".</small></div>
+      <div class="grupo-campo largo"><label for="{{ form.observacao.id_for_label }}">Anotações</label>{{ form.observacao }}
+        <small class="dica">{{ form.observacao.help_text }}</small></div>
+      <label class="caixa-marcar">{{ form.favorito }} Favorito</label>
+    </div>
+  </div>
+
+  {% if arq %}{% include 'painel/parciais/arquivo3d.html' %}{% endif %}
+
+  <div class="barra-botoes">
+    {% if obj %}<button class="botao perigo" type="submit" form="form-apagar">Apagar</button>{% endif %}
+    <a class="botao" href="{% if voltar %}{{ voltar }}{% else %}{% url 'modelos:lista' %}{% endif %}">Cancelar</a>
+    {% if not obj %}<button class="botao" type="submit" name="outro" value="1">Salvar e guardar outro</button>{% endif %}
+    <button class="botao primario" type="submit">Salvar</button>
+  </div>
+</form>
+
+{% if obj %}
+<section class="cartao virar-produto">
+  {% if obj.produto %}
+    <h3 class="titulo-cartao">No catálogo</h3>
+    <p>Este modelo é o produto {{ obj.produto|com_foto }}.</p>
+    <div class="form-compacto"><a class="botao" href="{% url 'painel:editar' 'produtos' obj.produto_id %}">Ver produto</a>
+      <a class="botao" href="{% url 'producao:produto' obj.produto_id %}">Estoque</a>
+      <a class="botao primario" href="{% url 'producao:nova' %}?produto={{ obj.produto_id }}">Imprimir</a></div>
+  {% else %}
+    <h3 class="titulo-cartao">Vai vender? Transforme em produto</h3>
+    <p class="muted">Cria o produto no catálogo com o nome, a foto e o caminho do arquivo deste modelo. Depois é só precificar e imprimir.
+      {% if obj.licenca == 'PESSOAL' %}<b class="negativo">Atenção: a licença marcada é só para uso pessoal.</b>{% elif obj.licenca == 'VERIFICAR' %}Confira antes se a licença permite vender.{% endif %}</p>
+    <form method="post" action="{% url 'modelos:criar_produto' obj.pk %}" class="form-compacto">{% csrf_token %}
+      <input class="campo" name="nome" value="{{ obj.nome }}" maxlength="200" aria-label="Nome do produto">
+      <select class="campo" name="categoria" required aria-label="Categoria do produto">
+        <option value="">Categoria do produto…</option>
+        {% for c in categorias_produto %}<option value="{{ c.pk }}">{{ c.category }}</option>{% endfor %}
+      </select>
+      <button class="botao primario" type="submit">Criar produto</button>
+    </form>
+  {% endif %}
+</section>
+<form method="post" action="{% url 'modelos:apagar' obj.pk %}" id="form-apagar" onsubmit="return confirm('Apagar este modelo da biblioteca? (O produto, se houver, continua.)')">{% csrf_token %}</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const link = $('{{ form.link.id_for_label }}'), nome = $('{{ form.nome.id_for_label }}'), autor = $('{{ form.autor.id_for_label }}');
+  const fotoLink = document.querySelector('[name=foto_link]'), status = $('status-link');
+  const input = $('f-foto'), previa = $('previa'), caixa = $('caixa-foto');
+  const temFoto = () => !previa.hidden && previa.src;
+  function mostrar(src) {
+    previa.src = src; previa.hidden = false; caixa.classList.add('tem-foto');
+    caixa.querySelector('.cf-texto').firstChild.textContent = 'Trocar a foto';
+  }
+  async function ler() {
+    const url = link.value.trim();
+    if (!url) { link.focus(); return; }
+    status.textContent = 'Lendo a página…';
+    try {
+      const r = await fetch('{% url "modelos:ler_link" %}?link=' + encodeURIComponent(url) + '{% if obj %}&pk={{ obj.pk }}{% endif %}');
+      const d = await r.json();
+      if (d.nome && !nome.value.trim()) nome.value = d.nome;
+      if (d.autor && !autor.value.trim()) autor.value = d.autor;
+      if (d.imagem && !temFoto() && !input.files.length) { fotoLink.value = d.imagem; mostrar(d.imagem); }
+      let t = d.lido ? `Encontrado no ${d.fonte}.` : (d.nome ? `Nome tirado do endereço. O ${d.fonte || 'site'} não deixou ler a página: cole a foto (Ctrl+V).` : 'Não consegui ler esse link. Preencha o nome e cole a foto.');
+      if (d.existente) t = `⚠ Este link já está guardado como "${d.existente.nome}". ` + t;
+      status.textContent = t;
+    } catch (_) { status.textContent = 'Não consegui ler o link agora. Preencha à mão.'; }
+  }
+  $('ler-link').addEventListener('click', ler);
+  link.addEventListener('change', () => { if (!nome.value.trim()) ler(); });
+  {% if not obj and form.link.value %}ler();{% endif %}
+
+  function usar(f) { const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; fotoLink.value = ''; mostrar(URL.createObjectURL(f)); }
+  input.addEventListener('change', () => { if (input.files[0]) { fotoLink.value = ''; mostrar(URL.createObjectURL(input.files[0])); } });
+  document.addEventListener('paste', e => {
+    if (e.target.closest('input, textarea') && !e.clipboardData.files.length) return;
+    const it = [...((e.clipboardData || {}).items || [])].find(i => i.type.startsWith('image/'));
+    if (!it) return;
+    e.preventDefault();
+    const f = it.getAsFile();
+    usar(new File([f], 'colada.' + (f.type.split('/')[1] || 'png'), { type: f.type }));
+  });
+  ['dragover', 'drop'].forEach(ev => caixa.addEventListener(ev, e => {
+    e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files[0]) usar(e.dataTransfer.files[0]);
+  }));
+  const arq = $('{{ form.arquivo.id_for_label }}');
+  arq.addEventListener('change', () => { arq.value = arq.value.trim().replace(/^"+|"+$/g, ''); });
+})();
+</script>
+{% endblock %}

@@ -20,7 +20,7 @@ from vendas.models import Precificacao
 
 from . import servicos
 from .models import (ConfigEstoque, EstoqueMinimo, FalhaImpressao, Impressao, Kit, MovimentoEstoque, Producao,
-                     StatusImpressao as S, StatusProducao as P, TipoMovimento)
+                     StatusImpressao as S, StatusProducao as P, TipoMovimento, no_periodo)
 from .servicos import CATEGORIA_GENERICA, ErroProducao
 
 
@@ -72,9 +72,9 @@ def painel(request):
 
     hoje = timezone.localdate()
     inicio_mes = hoje.replace(day=1)
-    prontas = Producao.objects.filter(status=P.PRONTA, concluido_em__date__gte=inicio_mes)
-    falhas = FalhaImpressao.objects.filter(data__date__gte=inicio_mes)
-    horas_ok = Impressao.objects.filter(status=S.IMPRESSO, impresso_em__date__gte=inicio_mes).aggregate(t=Sum('horas'))['t'] or 0
+    prontas = Producao.objects.filter(status=P.PRONTA, **no_periodo('concluido_em', inicio_mes))
+    falhas = FalhaImpressao.objects.filter(**no_periodo('data', inicio_mes))
+    horas_ok = Impressao.objects.filter(status=S.IMPRESSO, **no_periodo('impresso_em', inicio_mes)).aggregate(t=Sum('horas'))['t'] or 0
     f = falhas.aggregate(h=Sum('horas'), g=Sum('gramas'))
     recentes = (Producao.objects.filter(status__in=[P.PRONTA, P.CANCELADA])
                 .select_related('produto__category', 'item_pedido__pedido')

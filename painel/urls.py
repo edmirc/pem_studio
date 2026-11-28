@@ -1,6 +1,7 @@
+from django.contrib.auth.decorators import login_required
 from django.urls import path
 
-from . import crud, produtos, views
+from . import crud, produtos, venda_direta, views
 
 app_name = 'painel'
 
@@ -25,6 +26,8 @@ urlpatterns = [
     path('produtos/<int:pk>/foto/', produtos.foto, name='produto_foto'),
     path('produtos/<int:pk>/foto/mini/', produtos.foto, {'mini': True}, name='produto_mini'),
     path('ferramentas/abrir-arquivos.zip', produtos.ferramenta_zip, name='ferramenta_abrir'),
+
+    path('vendas-internas/<int:pk>/entrega/', login_required(venda_direta.entrega), name='venda_entrega'),
 
     # Cadastros genéricos (clientes, produtos, compras, ...)
     path('<slug:slug>/', crud.lista, name='lista'),

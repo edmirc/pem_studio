@@ -1,5 +1,6 @@
 """Foto do produto e atalhos para abrir o arquivo 3D no Windows."""
 import io
+import secrets
 import os
 import zipfile
 from pathlib import Path
@@ -74,8 +75,11 @@ def salvar_foto(produto, upload):
     mini = base.copy()
     mini.thumbnail((MINI_LADO, MINI_LADO))
     apagar_foto(produto, salvar=False)
-    produto.imagem.save(f'produto-{produto.pk}.{ext}', ContentFile(grande), save=False)
-    produto.miniatura.save(f'produto-{produto.pk}-mini.jpg', ContentFile(_salvar(mini, 'JPEG', 80)), save=False)
+    prefixo = getattr(produto, 'PREFIXO_FOTO', 'produto')  # serve para qualquer cadastro com imagem/miniatura
+    # um pedaço aleatório no nome: a foto nova tem endereço novo e o navegador não mostra a antiga do cache
+    marca = secrets.token_hex(3)
+    produto.imagem.save(f'{prefixo}-{produto.pk}-{marca}.{ext}', ContentFile(grande), save=False)
+    produto.miniatura.save(f'{prefixo}-{produto.pk}-{marca}-mini.jpg', ContentFile(_salvar(mini, 'JPEG', 80)), save=False)
     produto.save(update_fields=['imagem', 'miniatura'])
 
 

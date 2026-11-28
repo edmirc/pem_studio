@@ -15,7 +15,7 @@ from encomendas.models import Configuracao, Impressora
 from financas.models import CompraFilamento, CompraInsumo
 from vendas.models import Precificacao
 
-from .models import FalhaImpressao, Impressao, Producao, StatusImpressao as S, StatusProducao as P
+from .models import FalhaImpressao, Impressao, Producao, StatusImpressao as S, StatusProducao as P, no_periodo
 
 ZERO = Decimal('0')
 CENT = Decimal('0.01')
@@ -64,12 +64,12 @@ def montar(ini, fim):
     kg = custo_kg_medio() or ZERO
     imps = {i.pk: i for i in Impressora.objects.all()}
 
-    placas = list(Impressao.objects.filter(status=S.IMPRESSO, impresso_em__date__gte=ini, impresso_em__date__lte=fim)
+    placas = list(Impressao.objects.filter(status=S.IMPRESSO, **no_periodo('impresso_em', ini, fim))
                   .select_related('producao__produto__category', 'producao__item_pedido__pedido', 'impressora')
                   .order_by('impresso_em'))
-    falhas = list(FalhaImpressao.objects.filter(data__date__gte=ini, data__date__lte=fim)
+    falhas = list(FalhaImpressao.objects.filter(**no_periodo('data', ini, fim))
                   .select_related('placa__producao__produto', 'impressora').order_by('data'))
-    prontas = list(Producao.objects.filter(status=P.PRONTA, concluido_em__date__gte=ini, concluido_em__date__lte=fim)
+    prontas = list(Producao.objects.filter(status=P.PRONTA, **no_periodo('concluido_em', ini, fim))
                    .select_related('produto__category', 'item_pedido__pedido__cliente').prefetch_related('placas__impressora'))
 
     def custo_maquina(imp_id, horas):

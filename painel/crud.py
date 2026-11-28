@@ -417,6 +417,9 @@ def editar(request, slug, pk=None):
            'proximo': destino_seguro(request.GET.get('proximo', ''))}
     if cfg.get('fornecedores'):
         ctx['fornecedores'] = _fornecedores()
+    if slug == 'vendas-internas' and obj is not None:
+        from . import venda_direta
+        ctx['entrega'] = venda_direta.info_entrega(obj)
     if cfg.get('form_template') == 'painel/form_venda.html' or slug == 'precificacao':
         ctx['precos'] = {str(p.product_id): str(p.vanda or p.sugerido or '')
                          for p in Precificacao.objects.all()}

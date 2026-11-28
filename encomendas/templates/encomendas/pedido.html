@@ -11,6 +11,8 @@
     <p class="sub">{{ p.cliente.telefone }} · pedido em {{ p.data|date:"d/m/Y" }}{% if p.orcamento %} · <a href="{% url 'encomendas:orcamento' p.orcamento.pk %}">{{ p.orcamento.numero }}</a>{% endif %}</p>
   </div>
   <div class="acoes">
+    {% if not p.vendas_geradas and p.status != 'CANCELADO' %}<a class="botao primario" href="#entregar" onclick="setTimeout(() => document.getElementById('forma-final').focus(), 50)">Gerar venda</a>{% endif %}
+    {% if p.vendas_geradas %}<a class="botao" href="{% url 'painel:lista' 'vendas-internas' %}?q={{ p.cliente.name|urlencode }}">Ver a venda</a>{% endif %}
     {% if not p.vendas_geradas %}<a class="botao" href="{% url 'encomendas:pedido_editar' p.pk %}">Editar</a>{% endif %}
     <a class="botao" href="{% url 'painel:cliente' p.cliente.pk %}">Ficha do cliente</a>
   </div>
@@ -77,17 +79,18 @@
     </div>
 
     <div class="cartao destaque-entrega" id="entregar">
-      <h3 class="titulo-cartao">Entregar e receber o restante</h3>
+      <h3 class="titulo-cartao">Gerar venda <small class="muted">entregar e receber o restante</small></h3>
       <p>Falta receber <b>{{ p.falta_receber|brl }}</b>{% if p.falta_receber %} · no cartão em 6x: {{ cartao.7.parcela|brl }}/mês ({{ cartao.7.total|brl }}){% endif %}.</p>
       <form method="post" action="{% url 'encomendas:pedido_acao' p.pk 'entregar' %}" class="form-compacto"
-            onsubmit="return confirm('Confirmar a entrega do {{ p.numero }}? A venda será lançada nos relatórios.')">{% csrf_token %}
-        <select class="campo" name="forma" required>
+            onsubmit="return confirm('Gerar a venda do {{ p.numero }} e marcar como entregue?')">{% csrf_token %}
+        <select class="campo" name="forma" id="forma-final" required>
           <option value="">Forma de pagamento do restante…</option>
           {% for k, n in formas %}<option value="{{ k }}">{{ n }}</option>{% endfor %}
         </select>
-        <button class="botao primario" type="submit">Marcar como entregue</button>
+        <input class="campo" type="date" name="data" value="{% now 'Y-m-d' %}" aria-label="Data da venda" title="Data da venda">
+        <button class="botao primario" type="submit">Gerar venda e marcar entregue</button>
       </form>
-      <small class="muted">Ao entregar, o pedido vira venda direta na data de hoje e entra nos relatórios.</small>
+      <small class="muted">O pedido vira venda direta na data escolhida (o sinal fica na data em que foi pago), entra no caixa, nos relatórios e tira do estoque o que for de catálogo.</small>
     </div>
 
     <form method="post" action="{% url 'encomendas:pedido_acao' p.pk 'cancelar' %}" onsubmit="return confirm('Cancelar o pedido {{ p.numero }}?')">{% csrf_token %}

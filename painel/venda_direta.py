@@ -73,6 +73,9 @@ def nova(request):
             data = _d.fromisoformat(data)
         except ValueError:
             erros['date'] = 'Informe a data da venda.'
+        frete = _dec(request.POST.get('frete')) if (request.POST.get('frete') or '').strip() else Decimal('0')
+        if frete is None or frete < 0:
+            erros['frete'] = 'Taxa de entrega inválida.'
         if not cliente:
             erros['client'] = 'Escolha o cliente.'
         if pagamento not in dict(FormaPagamento.choices):
@@ -87,9 +90,15 @@ def nova(request):
                     VendasInternas.objects.create(date=data, client=cliente, product_id=l['produto'], qnt=l['qnt'],
                                                   valor=valor, pagment=pagamento)
                     total += valor
+                if frete:
+                    # taxa de entrega: linha à parte, sem estoque; no caixa aparece como "Taxa de entrega"
+                    from encomendas.servicos import _produto_generico
+                    VendasInternas.objects.create(date=data, client=cliente, product=_produto_generico('Frete / entrega'),
+                                                  qnt=1, valor=frete, pagment=pagamento)
             n = len(linhas)
+            extra = f' + {brl(frete)} de entrega' if frete else ''
             messages.success(request, f'Venda para {cliente} registrada: {n} produto{"s" if n != 1 else ""}, '
-                                      f'{brl(total)} no {dict(FormaPagamento.choices)[pagamento]}.')
+                                      f'{brl(total)}{extra} no {dict(FormaPagamento.choices)[pagamento]}.')
             if request.POST.get('outra'):
                 return redirect('painel:novo', 'vendas-internas')
             proximo = destino_seguro(request.POST.get('proximo'))
@@ -102,3 +111,60 @@ def nova(request):
         'formas': FormaPagamento.choices, 'produtos': _produtos(), 'linhas': linhas,
         'proximo': destino_seguro(request.GET.get('proximo') or request.POST.get('proximo')) or '',
     })
+
+
+# ---------------------------------------------------------------------------
+# Taxa de entrega depois da venda (cliente decidiu receber em casa)
+# ---------------------------------------------------------------------------
+def _frete():
+    from encomendas.servicos import _produto_generico
+    return _produto_generico('Frete / entrega')
+
+
+def info_entrega(venda):
+    """A "venda" é o conjunto de linhas do mesmo cliente na mesma data. Devolve os produtos e a taxa dela."""
+    from financas.servicos import e_taxa_entrega
+    if e_taxa_entrega(venda.product):
+        return None
+    linhas = list(VendasInternas.objects.filter(client=venda.client, date=venda.date)
+                  .select_related('product__category').order_by('id'))
+    taxa = next((l for l in linhas if e_taxa_entrega(l.product)), None)
+    produtos = [l for l in linhas if not e_taxa_entrega(l.product)]
+    return {'taxa': taxa, 'produtos': produtos, 'total_produtos': sum((l.valor for l in produtos), Decimal('0')),
+            'formas': FormaPagamento.choices}
+
+
+def entrega(request, pk):
+    """Acrescenta, muda ou tira a taxa de entrega da venda (mesmo cliente e data da venda `pk`)."""
+    from django.contrib.auth.decorators import login_required  # noqa: F401 (protegido na URL)
+    from django.shortcuts import get_object_or_404
+    venda = get_object_or_404(VendasInternas.objects.select_related('client', 'product__category'), pk=pk)
+    voltar = redirect('painel:editar', 'vendas-internas', pk)
+    if request.method != 'POST':
+        return voltar
+    info = info_entrega(venda)
+    if info is None:
+        messages.error(request, 'Esta linha já é a taxa de entrega: altere o valor direto no formulário.')
+        return voltar
+    texto = '' if request.POST.get('tirar') else (request.POST.get('frete') or '').strip()
+    valor = _dec(texto) if texto else Decimal('0')
+    pagamento = request.POST.get('pagment') or venda.pagment
+    if valor is None or valor < 0 or pagamento not in dict(FormaPagamento.choices):
+        messages.error(request, 'Taxa de entrega inválida.')
+        return voltar
+    taxa = info['taxa']
+    nome_forma = dict(FormaPagamento.choices)[pagamento]
+    if valor == 0:
+        if taxa:
+            taxa.delete()
+            messages.info(request, f'Taxa de entrega de {venda.client} retirada (e tirada do caixa).')
+        return voltar
+    if taxa:
+        taxa.valor, taxa.pagment = valor, pagamento
+        taxa.save()
+        messages.success(request, f'Taxa de entrega alterada para {brl(valor)} no {nome_forma}.')
+    else:
+        VendasInternas.objects.create(date=venda.date, client=venda.client, product=_frete(), qnt=1, valor=valor,
+                                      pagment=pagamento)
+        messages.success(request, f'Taxa de entrega de {brl(valor)} no {nome_forma} acrescentada à venda de {venda.client}.')
+    return voltar

@@ -4,6 +4,26 @@
   {% if cfg.slug == 'vendas-internas' %} Cliente novo? <a href="{% url 'painel:novo' 'clientes' %}?proximo={{ request.path|urlencode }}">Cadastrar cliente</a>.{% endif %}</p>
   {{ precos|json_script:"precos" }}
 {% endblock %}
+{% block depois_form %}{% if entrega %}{% load painel_tags %}
+<section class="cartao formulario quadro-entrega">
+  <h3 class="titulo-cartao">Taxa de entrega desta venda</h3>
+  <p class="muted">Venda de {{ obj.client }} em {{ obj.date|date:"d/m/Y" }}:
+    {% for l in entrega.produtos %}{{ l.qnt }}× {{ l.product }}{% if not forloop.last %}, {% endif %}{% endfor %}
+    · {{ entrega.total_produtos|brl }}{% if entrega.taxa %} + {{ entrega.taxa.valor|brl }} de entrega ({{ entrega.taxa.get_pagment_display }}){% else %} · sem entrega{% endif %}.</p>
+  <form method="post" action="{% url 'painel:venda_entrega' obj.pk %}" class="form-entrega">{% csrf_token %}
+    <div class="grupo-campo"><label for="f-frete">Taxa de entrega (R$)</label>
+      <input class="campo" name="frete" id="f-frete" inputmode="decimal" placeholder="0,00" value="{% if entrega.taxa %}{{ entrega.taxa.valor|floatformat:2 }}{% endif %}"></div>
+    <div class="grupo-campo"><label for="f-frete-pag">Pago em</label>
+      <select class="campo" name="pagment" id="f-frete-pag">
+        {% for k, n in entrega.formas %}<option value="{{ k }}" {% if entrega.taxa and entrega.taxa.pagment == k or not entrega.taxa and obj.pagment == k %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select></div>
+    <button class="botao primario" type="submit">{% if entrega.taxa %}Salvar taxa{% else %}Acrescentar entrega{% endif %}</button>
+    {% if entrega.taxa %}<button class="botao" type="submit" name="tirar" value="1" onclick="return confirm('Tirar a taxa de entrega desta venda?')">Tirar a entrega</button>{% endif %}
+  </form>
+  <small class="dica">A taxa fica numa linha à parte e aparece no caixa como "Taxa de entrega".</small>
+</section>
+{% endif %}{% endblock %}
+
 {% block scripts %}
 <script>
 (function () {

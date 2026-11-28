@@ -88,6 +88,7 @@ class Categoria(models.TextChoices):
     EQUIPAMENTO = 'EQUIPAMENTO', 'Equipamentos e manutenção'
     RETIRADA = 'RETIRADA', 'Retirada (pró-labore)'
     VENDA = 'VENDA', 'Venda / encomenda'
+    ENTREGA = 'ENTREGA', 'Taxa de entrega'
     OUTROS = 'OUTROS', 'Outros'
 
 

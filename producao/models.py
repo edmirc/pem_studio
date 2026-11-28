@@ -58,6 +58,25 @@ class StatusImpressao(models.TextChoices):
 ATIVAS = [StatusImpressao.FILA, StatusImpressao.IMPRIMINDO, StatusImpressao.IMPRESSO, StatusImpressao.FALHOU]
 
 
+def intervalo(ini, fim=None):
+    """Do começo do dia `ini` até o fim do dia `fim` (no fuso do sistema), para filtrar campos de data e hora.
+
+    Não usa `campo__date`, que no MySQL depende das tabelas de fuso horário instaladas no banco
+    (sem elas o filtro volta vazio)."""
+    from datetime import datetime, time, timedelta
+    tz = timezone.get_current_timezone()
+    a = timezone.make_aware(datetime.combine(ini, time.min), tz)
+    if fim is None:
+        return {'gte': a}
+    b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
+    return {'gte': a, 'lt': b}
+
+
+def no_periodo(campo, ini, fim=None):
+    """Filtro pronto: Model.objects.filter(**no_periodo('impresso_em', ini, fim))."""
+    return {f'{campo}__{k}': v for k, v in intervalo(ini, fim).items()}
+
+
 def _tempo(horas):
     if not horas:
         return ''

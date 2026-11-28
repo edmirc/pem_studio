@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django import forms
 from django.forms import inlineformset_factory
 
@@ -68,12 +69,23 @@ class _ItemForm(_Base):
         self.fields['descricao'].widget.attrs.update({'data-f': 'descricao', 'placeholder': 'Descrição (peça personalizada)'})
         self.fields['qnt'].widget.attrs.update({'data-f': 'qnt', 'min': '1', 'inputmode': 'numeric'})
         self.fields['preco_unitario'].widget.attrs.update({'data-f': 'preco', 'step': '0.01', 'min': '0', 'inputmode': 'decimal'})
+        # linha em branco não pode travar o formulário
+        self.fields['qnt'].required = False
+        self.fields['preco_unitario'].required = False
 
     def clean(self):
         d = super().clean()
-        if not self.cleaned_data.get('DELETE') and not d.get('produto') and not (d.get('descricao') or '').strip():
-            if self.has_changed():
-                self.add_error('descricao', 'Escolha um produto ou escreva a descrição.')
+        if self.cleaned_data.get('DELETE'):
+            return d
+        if not d.get('produto') and not (d.get('descricao') or '').strip():
+            # linha sem produto e sem descrição: é ignorada (e, se já existia, sai do orçamento/pedido)
+            self.errors.clear()
+            d['DELETE'] = True
+            return d
+        if not d.get('qnt'):
+            d['qnt'] = 1
+        if d.get('preco_unitario') is None:
+            d['preco_unitario'] = Decimal('0')
         return d
 
 

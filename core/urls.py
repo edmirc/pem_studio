@@ -14,5 +14,6 @@ urlpatterns = [
     path('encomendas/', include('encomendas.urls')),
     path('financeiro/', include('financas.urls')),
     path('', include('producao.urls')),
+    path('modelos/', include('modelos.urls')),
     path('', include('painel.urls')),
 ]

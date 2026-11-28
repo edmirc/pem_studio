@@ -40,6 +40,13 @@
 
     <aside class="venda-lateral">
       <section class="cartao">
+        <div class="grupo-campo {% if erros.frete %}com-erro{% endif %}"><label for="f-frete">Taxa de entrega (R$)</label>
+          <input class="campo" name="frete" id="f-frete" inputmode="decimal" placeholder="0,00 (sem entrega)" value="{{ v.frete|default:'' }}">
+          {% if erros.frete %}<small class="erro">{{ erros.frete }}</small>{% endif %}</div>
+        <dl class="kit-contas" id="parcelas-total" hidden>
+          <dt>Produtos</dt><dd id="t-produtos"></dd>
+          <dt>Entrega</dt><dd id="t-frete"></dd>
+        </dl>
         <div class="total-venda grande"><span>Total</span><strong id="total">R$ 0,00</strong></div>
         <p class="muted" id="resumo-itens">Nenhum produto ainda.</p>
         <label class="rotulo">Forma de pagamento</label>
@@ -100,7 +107,12 @@
       tr.querySelector('.sub').textContent = isNaN(p) ? '—' : brl(s);
       total += s; itens += q;
     });
-    document.getElementById('total').textContent = brl(total);
+    const fr = num(document.getElementById('f-frete').value);
+    const frete = isNaN(fr) || fr < 0 ? 0 : Math.round(fr * 100) / 100;
+    document.getElementById('parcelas-total').hidden = !frete;
+    document.getElementById('t-produtos').textContent = brl(total);
+    document.getElementById('t-frete').textContent = brl(frete);
+    document.getElementById('total').textContent = brl(total + frete);
     const n = corpo.children.length;
     document.getElementById('resumo-itens').textContent = n
       ? `${n} produto${n > 1 ? 's' : ''} · ${itens} ite${itens > 1 ? 'ns' : 'm'}` + (sem ? ` · ${sem} sem preço` : '')
@@ -135,6 +147,7 @@
   sug.addEventListener('mousedown', e => { const li = e.target.closest('li[data-id]'); if (li) { e.preventDefault(); escolher(li.dataset.id); } });
   busca.addEventListener('blur', () => setTimeout(() => { sug.hidden = true; }, 150));
 
+  document.getElementById('f-frete').addEventListener('input', calcular);
   JSON.parse(document.getElementById('linhas').textContent).forEach(l => adicionar(l.produto, l.qnt, l.preco));
   calcular();
 })();

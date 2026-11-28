@@ -1,4 +1,4 @@
-<div class="item-linha {% if f.errors %}com-erro{% endif %}">
+<div class="item-linha {% if f.errors %}com-erro{% endif %}" {% if f.DELETE.value %}hidden{% endif %}>
   {{ f.id }}{{ f.calculo }}
   <span class="esconder">{{ f.DELETE }}</span>
   <div class="c-prod">{{ f.produto }}</div>

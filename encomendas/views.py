@@ -330,9 +330,17 @@ def pedido_acao(request, pk, acao):
         if forma not in dict(FormaPagamento.choices):
             messages.error(request, 'Escolha a forma de pagamento do restante.')
         else:
+            from datetime import date as _date
             try:
-                servicos.entregar_pedido(p, forma)
-                messages.success(request, f'Pedido {p.numero} entregue. A venda entrou em Vendas diretas e nos relatórios.')
+                data = _date.fromisoformat(request.POST.get('data') or '')
+            except ValueError:
+                data = None
+            if data and data > timezone.localdate():
+                data = timezone.localdate()
+            try:
+                servicos.entregar_pedido(p, forma, data)
+                messages.success(request, f'Venda do pedido {p.numero} gerada{" em " + data.strftime("%d/%m/%Y") if data else ""}. '
+                                          'Já está em Vendas diretas, no caixa e nos relatórios.')
             except servicos.ErroNegocio as e:
                 messages.error(request, str(e))
     elif acao == 'cancelar':

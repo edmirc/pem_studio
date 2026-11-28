@@ -135,9 +135,9 @@
   lista.addEventListener('click', e => {
     const l = e.target.closest('.item-linha');
     if (e.target.closest('[data-a=remover]')) {
+      // marca como apagada e esconde (tirar a linha da página deixaria um "buraco" na numeração do formulário)
       const del = l.querySelector('[name$=DELETE]');
-      if (l.querySelector('[name$="-id"]') && l.querySelector('[name$="-id"]').value) { del.checked = true; l.hidden = true; }
-      else l.remove();
+      del.checked = true; l.hidden = true;
       somar();
     }
     if (e.target.closest('[data-a=calc]')) {

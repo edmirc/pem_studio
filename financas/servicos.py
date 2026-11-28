@@ -198,6 +198,11 @@ def gerar_da_feira(feira, Lancamento=None, Feiras=None, taxas=None):
             observacao=_obs(bruto, taxa), baixa_automatica=True)
 
 
+def e_taxa_entrega(produto):
+    """O produto genérico "Frete / entrega" (usado na venda direta e na entrega de pedidos)."""
+    return bool(produto) and produto.product.startswith('Frete') and produto.category.category == 'Encomendas'
+
+
 def gerar_da_venda_interna(venda, Lancamento=None, taxas=None):
     if Lancamento is None:
         from .models import Lancamento
@@ -211,9 +216,15 @@ def gerar_da_venda_interna(venda, Lancamento=None, taxas=None):
     taxas = taxas or taxas_maquininha()
     liquido, taxa = _liquido(venda.valor, venda.pagment, taxas)
     qnt = venda.qnt if venda.qnt is not None else 1
-    desc = f'Venda direta: {qnt}× {venda.product.product}' if qnt else f'Sinal de encomenda: {venda.product.product}'
+    categoria = 'VENDA'
+    if e_taxa_entrega(venda.product):
+        desc, categoria = f'Taxa de entrega: {venda.client}', 'ENTREGA'
+    elif qnt:
+        desc = f'Venda direta: {qnt}× {venda.product.product}'
+    else:
+        desc = f'Sinal de encomenda: {venda.product.product}'
     Lancamento.objects.create(
-        tipo='RECEBER', categoria='VENDA', valor=liquido, vencimento=venda.date, pago_em=venda.date,
+        tipo='RECEBER', categoria=categoria, valor=liquido, vencimento=venda.date, pago_em=venda.date,
         descricao=desc[:200], venda_interna=venda, cliente_id=venda.client_id, forma=venda.pagment,
         observacao=_obs(venda.valor, taxa), baixa_automatica=True)
 
